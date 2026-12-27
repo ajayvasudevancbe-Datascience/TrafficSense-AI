@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, errorText, fmt } from '../lib/api'
 import { axisProps, bandColor, gridStroke, tooltipStyle } from '../lib/chart'
@@ -45,6 +46,8 @@ export default function AccidentRisk() {
           {data.label_column && <p className="mt-2 text-sm text-slate-300">Mapped label: <span className="font-mono">{data.label_column}</span></p>}
           {data.class_distribution?.length > 0 && <div className="mt-2 text-xs text-slate-400">Actual label classes: {data.class_distribution.map((item: any) => `${item.class}: ${item.records}`).join(' · ')}</div>}
           <p className="mt-3 text-sm text-slate-300">{data.statement}</p>
+          <p className="mt-3 text-sm text-slate-400">This only limits accident-risk predictions from this dataset. You can still ask TrafficSense AI general road-safety questions; it will identify when current incident information cannot be verified.</p>
+          <Link to="/chatbot" className="btn-ghost mt-3 inline-flex">Ask a road-safety question</Link>
           <div className="mt-4 rounded-lg border border-navy-600 bg-navy-900/60 p-3 text-sm text-slate-400">
             To enable this page, upload a dataset with an accident label column (for example <span className="font-mono text-xs">accident</span>, <span className="font-mono text-xs">crash</span> or{' '}
             <span className="font-mono text-xs">incident</span> with at least two classes and enough examples), then map it as the accident label in Traffic Data Analysis.

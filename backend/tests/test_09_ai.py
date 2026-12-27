@@ -139,6 +139,50 @@ def test_error_classifier():
     assert _classify_exception(Exception("weird")).code == "error"
 
 
+def test_chat_route_lookup_reports_unavailable_without_configured_provider(client, monkeypatch):
+    from app.core.config import settings
+    from app.services import gemini_service
+
+    monkeypatch.setattr(settings, "google_maps_api_key", "")
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+    monkeypatch.setattr(gemini_service, "_call_gemini", lambda prompt, image=None: "Route lookup is not configured.")
+    response = client.post("/api/chat", json={"message": "How far is it from Sulur to Coimbatore Railway Station?"})
+    assert response.status_code == 200, response.text
+    assert response.json()["route_info"]["status"] == "unavailable"
+    assert "GOOGLE_MAPS_API_KEY" in response.json()["route_info"]["reason"]
+
+
+def test_route_lookup_uses_provider_result(client, monkeypatch):
+    from app.core.config import settings
+    from app.services import gemini_service, route_service
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"routes": [{"distanceMeters": 12000, "duration": "900s", "staticDuration": "840s", "polyline": {"encodedPolyline": "abc"}}]}
+
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["body"] = kwargs["json"]
+        return Response()
+
+    monkeypatch.setattr(settings, "google_maps_api_key", "test-key")
+    monkeypatch.setattr(route_service.httpx, "post", fake_post)
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+    monkeypatch.setattr(gemini_service, "_call_gemini", lambda prompt, image=None: "Provider route found.")
+    response = client.post("/api/chat", json={"message": "Find the fastest route from Sulur to Coimbatore."})
+    assert response.status_code == 200, response.text
+    result = response.json()["route_info"]
+    assert result["status"] == "ok"
+    assert result["routes"][0]["distance_meters"] == 12000
+    assert captured["body"]["origin"] == {"address": "Sulur"}
+    assert captured["body"]["routingPreference"] == "TRAFFIC_AWARE_OPTIMAL"
+
+
 def test_numeric_guard_flags_invented_numbers():
     from app.services.agent_service import find_unverified_numbers
 

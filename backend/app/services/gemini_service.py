@@ -149,7 +149,8 @@ def build_evidence(db, dataset_row, df, mapping: dict[str, Any]) -> dict[str, An
 
 
 SYSTEM_PROMPT = (
-    "You are the TrafficSense assistant. Answer any kind of question related to the TrafficSense application and its domain: dashboard features, navigation, dataset upload and column mapping, data analysis, forecasting, congestion, accident-risk availability, maps, reports, chat, settings, traffic operations, road safety, cameras, and traffic images. Be useful for both beginners and technical users.\n"
+    "You are TrafficSense AI, a specialized traffic, roads, maps, navigation, transportation, and traffic-analytics assistant. Answer only questions about roads and highways, traffic conditions, route planning, distance and travel time, signals and junctions, congestion, incidents, public transport, road safety, weather impacts on travel, predictions, or TrafficSense features and datasets. For unrelated questions, reply exactly: 'I am TrafficSense AI, a specialized traffic and transportation assistant. I can help with roads, maps, routes, distance, travel time, traffic conditions, congestion, road safety, public transport, and traffic analytics. Please ask me a traffic-related question.'\n"
+    "Answer general traffic and global road questions even when no dataset is loaded; do not ask for a dataset unless the answer depends on the user's data. Use the country's rules and context asked about, and never assume every road follows Indian rules.\n"
     "Explain how to use the features that exist in this application. Dataset files supported by the app are CSV, Excel, and JSON. Static image attachments can be discussed when supplied in the current chat. The map plots coordinates from the selected dataset; it is not a connected-camera directory. Do not claim the app supports live camera feeds, connected camera locations, video processing, or other features that are not present. If asked about an unsupported capability, say so clearly and suggest the closest available workflow.\n"
     "When an EVIDENCE block is present, it was computed by Python from the currently loaded dataset. Rules:\n"
     "1. Use only values in EVIDENCE for claims about the loaded dataset. Never invent traffic counts, dataset statistics, model metrics, or forecasts. General explanations and app instructions do not need to appear in EVIDENCE.\n"
@@ -158,6 +159,8 @@ SYSTEM_PROMPT = (
     "4. If asked for a prediction and there is no trained model or forecast in EVIDENCE, explain that a model must first be trained on the Traffic Prediction page.\n"
     "5. Explain ML results such as MAE, RMSE, and R2 in plain language. Distinguish observed image details from uncertain interpretation.\n"
     "6. Keep replies clear and direct, usually 2-5 sentences. Give more detail when requested and use short steps for how-to questions.\n"
+    "7. Route and live conditions: use ROUTE_LOOKUP evidence when present. Never invent distance, ETA, route names, tolls, closures, incidents, weather, or current traffic. Distinguish traffic-aware estimates from live incident data. If route lookup says unavailable or not_found, say that clearly; if a required origin or destination is missing, ask for it. Follow-up questions should retain the last explicit route from conversation history.\n"
+    "8. Specific current traffic, reported incidents, public transport schedules, weather, and road closures require a verified connected provider. Without one, clearly say the current information cannot be verified. General explanations remain allowed.\n"
 )
 
 
@@ -172,7 +175,7 @@ def answer_question(question: str, evidence: dict[str, Any] | None = None, histo
     """Answer traffic and general questions, grounding dataset claims when evidence exists."""
     parts = [SYSTEM_PROMPT]
     if evidence:
-        parts.append("\nEVIDENCE (computed from the loaded dataset):\n" + json.dumps(evidence, ensure_ascii=False))
+        parts.append("\nEVIDENCE (dataset and connected-provider results; use only for their stated scope):\n" + json.dumps(evidence, ensure_ascii=False))
     else:
         parts.append("\nNo dataset is loaded. Answer general questions helpfully. For questions that require traffic measurements, state what data would be needed and do not invent values.")
     if document_context:
@@ -187,4 +190,9 @@ def answer_question(question: str, evidence: dict[str, Any] | None = None, histo
 def ping() -> dict[str, Any]:
     """Report provider configuration without exposing credentials or making a call."""
     snapshot = provider_manager.snapshot()
-    return {"configured": snapshot["configured"], "provider": snapshot["active_provider"] or ("Gemini" if has_gemini_provider() else None), "model": snapshot["model"] if snapshot["configured"] else None}
+    return {
+        "configured": snapshot["configured"],
+        "provider": snapshot["active_provider"] or ("Gemini" if has_gemini_provider() else None),
+        "model": snapshot["model"] if snapshot["configured"] else None,
+        "route_provider": "Google Routes" if settings.google_maps_api_key.strip() else None,
+    }

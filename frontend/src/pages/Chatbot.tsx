@@ -12,7 +12,21 @@ const SUGGESTIONS = [
   'How can I use an image to review a traffic scene?',
 ]
 
-type Msg = { role: 'user' | 'assistant'; content: string }
+type RouteInfo = { status: string; provider?: string | null; origin?: string; destination?: string; travel_mode?: string; traffic_aware?: boolean; retrieved_at?: string; reason?: string; routes?: Array<{ index: number; description: string; distance_meters?: number; duration?: string; static_duration?: string }> }
+type Msg = { role: 'user' | 'assistant'; content: string; route?: RouteInfo }
+
+function durationMinutes(value?: string) {
+  const seconds = Number.parseInt(value || '', 10)
+  return Number.isFinite(seconds) ? `${Math.round(seconds / 60)} min` : 'Unavailable'
+}
+
+function embeddedRouteMap(route: RouteInfo): string | null {
+  const key = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.VITE_GOOGLE_MAPS_EMBED_KEY
+  if (!key || !route.origin || !route.destination) return null
+  const mode = route.travel_mode === 'TRANSIT' ? 'transit' : route.travel_mode === 'WALK' ? 'walking' : route.travel_mode === 'TWO_WHEELER' ? 'bicycling' : 'driving'
+  const params = new URLSearchParams({ key, origin: route.origin, destination: route.destination, mode })
+  return `https://www.google.com/maps/embed/v1/directions?${params.toString()}`
+}
 
 function fileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -28,6 +42,7 @@ export default function Chatbot() {
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [provider, setProvider] = useState<string | null>(null)
   const [model, setModel] = useState<string | null>(null)
+  const [routeProvider, setRouteProvider] = useState<string | null>(null)
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
   const [sessionId, setSessionId] = useState<number | null>(null)
@@ -45,7 +60,7 @@ export default function Chatbot() {
   const documentFileRef = useRef<HTMLInputElement | null>(null)
 
   const loadStatus = useCallback(() => {
-    api.get('/api/ai/status').then((s) => { setConfigured(s.configured); setProvider(s.provider); setModel(s.model) }).catch(() => setConfigured(false))
+    api.get('/api/ai/status').then((s) => { setConfigured(s.configured); setProvider(s.provider); setModel(s.model); setRouteProvider(s.route_provider || null) }).catch(() => setConfigured(false))
   }, [])
 
   const loadSessions = useCallback(() => {
@@ -85,7 +100,7 @@ export default function Chatbot() {
         history: messages.slice(-8),
       })
       setSessionId(result.session_id)
-      setMessages((items) => [...items, { role: 'assistant', content: result.answer }])
+      setMessages((items) => [...items, { role: 'assistant', content: result.answer, route: result.route_info }])
       setImage(null)
       setDocument(null)
       if (imageFileRef.current) imageFileRef.current.value = ''
@@ -174,7 +189,7 @@ export default function Chatbot() {
     <div>
       <PageHeader
         title="AI chatbot"
-        subtitle={current ? `Ask any question about TrafficSense or traffic. Dataset-specific answers can use ${current.name}.` : 'Ask any kind of question about TrafficSense, its features, datasets, reports, or traffic analysis. You can load a dataset whenever you need data-based answers.'}
+        subtitle={current ? `Ask traffic and road questions with or without ${current.name}. Route lookups ${routeProvider ? 'use Google Routes' : 'need an optional route provider key'}.` : `Ask traffic and road questions without uploading data. Route lookups ${routeProvider ? 'use Google Routes' : 'need an optional route provider key'}.`}
         right={configured === false ? <Badge tone="Medium">AI provider not configured</Badge> : configured ? <Badge tone="Low">{provider || 'AI'} ready · {model}</Badge> : undefined}
       />
 
@@ -200,7 +215,16 @@ export default function Chatbot() {
             {messages.length === 0 && <div className="text-sm text-slate-400">Ask any question related to TrafficSense: features, setup, datasets, analysis, predictions, reports, or traffic scenes. Start with a suggestion or write your own.
               <div className="mt-3 flex flex-wrap gap-2">{SUGGESTIONS.map((suggestion) => <button key={suggestion} className="rounded-lg border border-navy-600 bg-navy-900 px-2.5 py-1.5 text-left text-xs text-slate-300 hover:border-sky-400" onClick={() => setInput(suggestion)}>{suggestion}</button>)}</div>
             </div>}
-            {messages.map((message, i) => <div key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm ${message.role === 'user' ? 'ml-auto bg-sky-400/20 text-sky-100' : 'bg-navy-700/60 text-slate-100'}`}><div className="mb-0.5 text-[10px] uppercase tracking-wide text-slate-400">{message.role === 'user' ? 'You' : 'TrafficSense assistant'}</div>{message.content}</div>)}
+            {messages.map((message, i) => <div key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm ${message.role === 'user' ? 'ml-auto bg-sky-400/20 text-sky-100' : 'bg-navy-700/60 text-slate-100'}`}><div className="mb-0.5 text-[10px] uppercase tracking-wide text-slate-400">{message.role === 'user' ? 'You' : 'TrafficSense assistant'}</div>{message.content}
+              {message.route?.status === 'ok' && <div className="mt-3 rounded-lg border border-navy-500 bg-navy-900/80 p-3 text-xs text-slate-200">
+                {embeddedRouteMap(message.route) && <iframe title={`Route from ${message.route.origin} to ${message.route.destination}`} src={embeddedRouteMap(message.route)!} className="mb-3 h-56 w-full rounded-md border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />}
+                <div className="font-medium text-sky-200">Route · {message.route.origin} → {message.route.destination}</div>
+                <div className="mt-2 space-y-1">{message.route.routes?.map((route) => <div key={route.index} className="flex flex-wrap gap-x-3"><span>{route.description}</span><span>{typeof route.distance_meters === 'number' ? `${(route.distance_meters / 1000).toFixed(1)} km` : 'Distance unavailable'}</span><span>{durationMinutes(route.duration)}</span>{message.route?.traffic_aware && <span className="text-amber-300">traffic-aware estimate</span>}</div>)}</div>
+                <a className="mt-2 inline-block text-sky-300 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(message.route.origin || '')}&destination=${encodeURIComponent(message.route.destination || '')}&travelmode=${message.route.travel_mode === 'TRANSIT' ? 'transit' : message.route.travel_mode === 'WALK' ? 'walking' : message.route.travel_mode === 'TWO_WHEELER' ? 'bicycling' : 'driving'}`}>Open route in Google Maps</a>
+                <div className="mt-1 text-[10px] text-slate-500">Source: {message.route.provider} · {message.route.retrieved_at ? new Date(message.route.retrieved_at).toLocaleString() : ''}. Route estimates do not verify incidents or closures.</div>
+              </div>}
+              {message.route && message.route.status !== 'ok' && <div className="mt-2 rounded-lg border border-signal-400/30 bg-navy-900/70 p-2 text-xs text-slate-300">Route lookup: {message.route.reason || 'Unavailable'}</div>}
+            </div>)}
             {sending && <div className="text-xs text-slate-400">Thinking…</div>}
             <div ref={endRef} />
           </div>

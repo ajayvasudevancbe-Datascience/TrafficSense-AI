@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import GeocodedTrafficMap from '../components/GeocodedTrafficMap'
 import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip as LTooltip } from 'react-leaflet'
 import { api, errorText, fmt } from '../lib/api'
 import { useDataset } from '../lib/dataset'
@@ -7,7 +9,7 @@ import { Badge, Card, EmptyState, ErrorBox, Loading, PageHeader, Table } from '.
 const COLORS: Record<string, string> = { Low: '#34d399', Medium: '#f3b33d', High: '#f87171' }
 
 export default function TrafficMap() {
-  const { currentId } = useDataset()
+  const { currentId, current, datasets, setCurrentId } = useDataset()
   const [data, setData] = useState<any>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -43,6 +45,13 @@ export default function TrafficMap() {
         <Card className="border-signal-400/40">
           <Badge tone="Medium">{data.status === 'no_coordinates' ? 'No coordinates' : 'Nothing to map'}</Badge>
           <p className="mt-2 text-sm text-slate-200">{data.reason}</p>
+          <p className="mt-2 text-sm text-slate-400">This page maps measured points in the selected dataset. For named-place route planning, use the traffic chatbot; provider-backed distance and ETA appear when Google Routes is configured.</p>
+          <Link to="/chatbot" className="btn-ghost mt-3 inline-flex">Plan a route in AI chatbot</Link>
+          {data.status === 'no_coordinates' && data.locations?.length > 0 && <GeocodedTrafficMap locations={data.locations} />}
+          {current?.source !== 'sample' && datasets.some((dataset) => dataset.source === 'sample') && <div className="mt-3 rounded-lg border border-navy-600 bg-navy-900/60 p-3">
+            <p className="text-xs text-slate-400">Want to see the map working? The bundled sample includes coordinate-backed points and is synthetic, not live traffic.</p>
+            <button className="btn-ghost mt-2" onClick={() => setCurrentId(datasets.find((dataset) => dataset.source === 'sample')!.id)}>View sample traffic map</button>
+          </div>}
           {data.locations?.length > 0 && (
             <div className="mt-4">
               <h2 className="mb-1 text-sm font-semibold text-slate-200">Location table (no map — no coordinates)</h2>

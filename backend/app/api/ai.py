@@ -5,6 +5,7 @@ import json
 import base64
 import binascii
 import secrets
+import re
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
@@ -18,9 +19,39 @@ from app.services import agent_service, gemini_service
 from app.services.gemini_service import GeminiError
 from app.services.provider_manager import provider_manager
 from app.services.document_service import DocumentError, extract_text, retrieve_relevant_text
+from app.services.route_service import RouteProviderError, compute_route
 from app.utils.jsonable import jsonable
 
 router = APIRouter(prefix="/api", tags=["ai"])
+
+
+def _route_pair(text: str) -> tuple[str, str] | None:
+    """Extract explicit origin/destination phrasing without guessing a missing place."""
+    match = re.search(r"\bfrom\s+(.+?)\s+to\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
+    if not match:
+        match = re.search(r"\breach\s+(.+?)\s+from\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
+        if match:
+            match = _ReverseMatch(match)
+    if not match:
+        match = re.search(r"\bhow\s+far\s+is\s+(.+?)\s+from\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
+        if match:
+            match = _ReverseMatch(match)
+    if not match:
+        match = re.search(r"\b(?:distance\s+)?between\s+(.+?)\s+and\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
+    if not match:
+        return None
+    origin, destination = (part.strip(" \t\n\r\"'") for part in match.groups())
+    return (origin, destination) if origin and destination else None
+
+
+class _ReverseMatch:
+    """Expose reversed regex groups for 'reach destination from origin' phrasing."""
+    def __init__(self, match):
+        self.match = match
+
+    def groups(self):
+        destination, origin = self.match.groups()
+        return origin, destination
 
 
 def _gemini_http(exc: GeminiError) -> HTTPException:
@@ -86,6 +117,18 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
     ) if session else []
     history = [{"role": m.role, "content": m.content} for m in prior] if session else [m for m in body.history[-8:] if m.get("role") in {"user", "assistant"}]
     evidence = gemini_service.build_evidence(db, row, df, mapping) if row is not None else None
+    route_info = None
+    route_pair = _route_pair(body.message)
+    if route_pair is None and re.search(r"\b(traffic|alternative|fastest|shortest|route|eta|travel time)\b", body.message, re.IGNORECASE):
+        candidates = reversed(history)
+        route_pair = next((pair for item in candidates if item.get("role") == "user" and (pair := _route_pair(item.get("content", "")))), None)
+    if route_pair:
+        mode = "TWO_WHEELER" if re.search(r"\b(bike|motorcycle|two.?wheeler)\b", body.message, re.IGNORECASE) else "TRANSIT" if re.search(r"\b(bus|train|public transport|metro)\b", body.message, re.IGNORECASE) else "WALK" if re.search(r"\bwalk(?:ing)?\b", body.message, re.IGNORECASE) else "DRIVE"
+        try:
+            route_info = compute_route(*route_pair, mode=mode)
+        except RouteProviderError:
+            route_info = {"status": "unavailable", "reason": "The configured routing provider is temporarily unavailable.", "provider": "Google Routes"}
+        evidence = {**(evidence or {}), "route_lookup": route_info}
     try:
         answer = gemini_service.answer_question(body.message, evidence, history, image=image, document_context=document_context)
     except GeminiError as exc:
@@ -95,7 +138,7 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         db.add(ChatMessage(session_id=session.id, role="user", content=body.message))
         db.add(ChatMessage(session_id=session.id, role="assistant", content=answer))
         db.commit()
-    return {"session_id": session.id if session else None, "answer": answer}
+    return {"session_id": session.id if session else None, "answer": answer, "route_info": route_info}
 
 
 @router.get("/chat/sessions/{dataset_id}")

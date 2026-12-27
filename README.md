@@ -15,7 +15,7 @@ TrafficSense AI takes a traffic dataset — uploaded by you or the bundled publi
 | 3 | Congestion detection (Low / Medium / High from the dataset's own volume percentiles) | Congestion Detection | `congestion_service` |
 | 4 | Accident risk (classifier only when a real accident label exists; otherwise an "unavailable" status with the reason) | Accident Risk Analysis | `accident_risk_service` |
 | 5 | Traffic map (Leaflet + OpenStreetMap from dataset coordinates; no invented geography) | Traffic Map | `map_service` |
-| 6 | Gemini chatbot grounded in a backend evidence bundle | AI Chatbot | `gemini_service` |
+| 6 | Traffic-only AI chatbot with dataset-independent road knowledge, grounded dataset evidence, and optional provider-backed route summaries | AI Chatbot | `gemini_service`, `route_service` |
 | 7 | LangGraph AI agent with six Python tools and a numeric guard | AI Agent | `agent_service` |
 | 8 | PDF, Excel and CSV reports | Reports | `report_service` |
 | 9 | Smart-city dashboard (all values from the loaded dataset) | Dashboard | `dashboard_service` |
@@ -125,6 +125,12 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 - `GET /api/ai/monitoring` returns key-free request, error, provider switch, and provider configuration metrics only when `ADMIN_MONITORING_TOKEN` is configured and supplied as `X-Admin-Token`.
 - Errors are handled with clear messages: missing key → "Gemini is not configured"; rejected key → "the API key was rejected"; quota → "quota reached for this model"; network → retry message. The key is never returned by an endpoint, never logged and never written into a report.
 - The chatbot answers from an **evidence bundle** the backend builds from real analysis results (dataset profile, top locations, congestion summary, latest model metrics, recent forecast). The prompt requires the model to use only numbers from that evidence and to say when the answer is not in the data.
+
+### Optional route lookup
+
+To enable natural-language route distance and travel-time lookups, set `GOOGLE_MAPS_API_KEY` in `backend/.env` and enable Google Routes API for that Google Cloud project. Restrict the key to the Routes API, configure billing/quota limits, and keep the key on the backend. Route results include the provider and retrieval time. For an embedded map in chat, optionally set `VITE_GOOGLE_MAPS_EMBED_KEY` in `frontend/.env` and enable Maps Embed API.
+
+Datasets with named locations but no coordinate columns can optionally be mapped by clicking **Locate places on map**. Set `VITE_GOOGLE_MAPS_BROWSER_KEY` in `frontend/.env`, enable Maps JavaScript API and Geocoding API, and restrict the browser key to your app's HTTP referrers and only the required APIs. The map asks before sending up to 50 place names to Google, omits partial matches, and does not save resolved coordinates back into the uploaded dataset. This may use billable API quota. Restart Vite after changing this setting. Without a browser key, add latitude and longitude columns for a dataset map. Current traffic incidents, closures, weather and transit schedules are not inferred from a route estimate and need their own verified provider integrations.
 - The agent is a LangGraph tool loop over six Python tools — `analyze_dataset`, `predict_traffic`, `classify_congestion`, `evaluate_models`, `analyze_location`, `generate_report`. All numbers come from Python; a numeric check rejects an answer that cites a number absent from tool output and asks the model to redo it once.
 - Without a key or another configured provider, the analytics application still runs and the assistant reports that AI is not configured.
 

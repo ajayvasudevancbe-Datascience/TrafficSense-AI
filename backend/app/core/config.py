@@ -11,6 +11,7 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    google_maps_api_key: str = ""
     gemini_api_key_2: str = ""
     gemini_api_key_3: str = ""
     gemini_keys_independent_quotas: bool = False
