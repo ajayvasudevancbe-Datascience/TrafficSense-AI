@@ -60,6 +60,46 @@ class PredictionRun(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class RiskModelRun(Base):
+    __tablename__ = "risk_model_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dataset_id: Mapped[int | None] = mapped_column(ForeignKey("datasets.id", ondelete="SET NULL"), nullable=True, index=True)
+    model_type: Mapped[str] = mapped_column(String(40), index=True)  # congestion | road_risk
+    model_name: Mapped[str] = mapped_column(String(100), default="RandomForestClassifier")
+    algorithm: Mapped[str] = mapped_column(String(100), default="Random Forest Classifier")
+    metrics_json: Mapped[str] = mapped_column(Text, default="{}")
+    confusion_json: Mapped[str] = mapped_column(Text, default="[]")
+    class_labels_json: Mapped[str] = mapped_column(Text, default="[]")
+    features_json: Mapped[str] = mapped_column(Text, default="[]")
+    training_source: Mapped[str] = mapped_column(String(300), default="")
+    train_samples: Mapped[int] = mapped_column(Integer, default=0)
+    test_samples: Mapped[int] = mapped_column(Integer, default=0)
+    artifact_path: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class RiskPredictionRecord(Base):
+    __tablename__ = "risk_prediction_records"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("datasets.id", ondelete="CASCADE"), index=True)
+    batch_id: Mapped[str] = mapped_column(String(36), index=True)
+    congestion_model_id: Mapped[int] = mapped_column(ForeignKey("risk_model_runs.id"))
+    road_risk_model_id: Mapped[int] = mapped_column(ForeignKey("risk_model_runs.id"))
+    source_row: Mapped[int] = mapped_column(Integer)
+    road_name: Mapped[str] = mapped_column(String(200), default="Unspecified road", index=True)
+    timestamp: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    actual_volume: Mapped[float | None] = mapped_column(Float, nullable=True)
+    actual_congestion: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    predicted_congestion: Mapped[str] = mapped_column(String(20))
+    congestion_confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    predicted_risk: Mapped[str] = mapped_column(String(20))
+    road_risk_score: Mapped[float] = mapped_column(Float, default=0.0)
+    volume_alert: Mapped[bool] = mapped_column(Boolean, default=False)
+    abnormal_traffic: Mapped[bool] = mapped_column(Boolean, default=False)
+    anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
 class ReportRecord(Base):
     __tablename__ = "reports"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

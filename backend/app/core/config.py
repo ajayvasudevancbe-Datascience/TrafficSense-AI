@@ -50,6 +50,10 @@ class Settings(BaseSettings):
         return Path(self.root_dir) / "trained_models"
 
     @property
+    def risk_models_dir(self) -> Path:
+        return Path(self.root_dir) / "models"
+
+    @property
     def reports_dir(self) -> Path:
         return Path(self.root_dir) / "reports"
 
@@ -67,7 +71,7 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     def ensure_dirs(self) -> None:
-        for d in (self.datasets_dir, self.upload_dir, self.models_dir, self.reports_dir, self.charts_dir):
+        for d in (self.datasets_dir, self.upload_dir, self.models_dir, self.risk_models_dir, self.reports_dir, self.charts_dir):
             d.mkdir(parents=True, exist_ok=True)
 
 

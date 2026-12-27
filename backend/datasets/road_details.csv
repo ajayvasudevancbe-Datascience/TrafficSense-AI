@@ -1,0 +1,14 @@
+road_id,road_name,road_class,lanes,speed_limit_kmph,road_capacity_veh_hr,urban,record_source,road_condition
+I94_WB,I-94 Westbound (Minneapolis–St Paul),interstate,,,,True,observed_uci_metadata,
+SYN_R001,Synthetic Arterial 01,arterial,4.0,50.0,3336.0,True,synthetic,Good
+SYN_R002,Synthetic Local 02,local,4.0,50.0,4164.0,True,synthetic,Poor
+SYN_R003,Synthetic Expressway 03,expressway,4.0,30.0,3712.0,False,synthetic,Fair
+SYN_R004,Synthetic Collector 04,collector,2.0,60.0,1340.0,True,synthetic,Good
+SYN_R005,Synthetic Arterial 05,arterial,5.0,30.0,3490.0,True,synthetic,Good
+SYN_R006,Synthetic Local 06,local,6.0,30.0,5514.0,True,synthetic,Good
+SYN_R007,Synthetic Expressway 07,expressway,4.0,50.0,3044.0,False,synthetic,Good
+SYN_R008,Synthetic Collector 08,collector,6.0,100.0,4854.0,True,synthetic,Fair
+SYN_R009,Synthetic Arterial 09,arterial,4.0,60.0,2976.0,True,synthetic,Good
+SYN_R010,Synthetic Local 10,local,4.0,70.0,3644.0,True,synthetic,Good
+SYN_R011,Synthetic Expressway 11,expressway,4.0,40.0,3400.0,False,synthetic,Good
+SYN_R012,Synthetic Collector 12,collector,6.0,70.0,4788.0,True,synthetic,Fair

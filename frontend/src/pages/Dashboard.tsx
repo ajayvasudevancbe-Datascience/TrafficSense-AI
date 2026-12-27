@@ -218,26 +218,16 @@ export default function Dashboard() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card>
-          <h2 className="mb-2 text-sm font-semibold text-slate-200">Traffic map</h2>
-          {data.map_available ? (
-            <p className="text-sm text-slate-300">
-              Location coordinates are available in this dataset.{' '}
-              <Link to="/map" className="text-sky-300 underline">
-                Open the map
-              </Link>
-            </p>
-          ) : (
-            <p className="text-sm text-slate-400">
-              {data.map_message || 'Coordinates are missing or invalid. Open the Traffic Map page to see dataset-based location details.'}
-            </p>
-          )}
+          <h2 className="mb-2 text-sm font-semibold text-slate-200">Traffic Risk Intelligence</h2>
+          <p className="mb-2 text-sm text-slate-400">{data.risk_intelligence?.prediction ? `${fmt(data.risk_intelligence.prediction.high_risk_roads, 0)} high-risk roads in the latest saved prediction.` : 'Train risk models and generate a prediction to review road risk.'}</p>
+          <Link to="/risk-intelligence" className="text-sky-300 underline">Open risk intelligence</Link>
         </Card>
         <Card>
           <h2 className="mb-2 text-sm font-semibold text-slate-200">Accident risk</h2>
           <p className="text-sm text-slate-400">
             {data.accident_label_available
-              ? 'An accident label column is mapped in this dataset.'
-              : 'No accident label column in this dataset — the Accident Risk page shows an unavailable status rather than fake predictions.'}{' '}
+              ? 'An observed accident label column is mapped in this dataset.'
+              : 'No observed accident label is available; model estimated road risk is reported separately.'}{' '}
             <Link to="/accident-risk" className="text-sky-300 underline">
               Details
             </Link>
@@ -264,7 +254,7 @@ export default function Dashboard() {
         <h2 className="mb-1 text-sm font-semibold text-slate-200">Ask about this dashboard</h2>
         <p className="mb-3 text-xs text-slate-400">Answers use the selected dataset's calculated values, mapped columns, saved models, and forecasts.</p>
         <div className="mb-3 flex flex-wrap gap-2">
-          {['What is the average daily traffic volume?', 'Which congestion category has the most records?', 'Why is the map or time trend unavailable?', 'Has a model been trained and what is the latest forecast?', 'Does this dataset contain accident labels?'].map((prompt) => (
+          {['What is the average daily traffic volume?', 'Which congestion category has the most records?', 'Why is the time trend unavailable?', 'Has a model been trained and what is the latest forecast?', 'Does this dataset contain accident labels?'].map((prompt) => (
             <button key={prompt} className="btn-ghost text-xs" disabled={asking} onClick={() => askDashboard(prompt)}>{prompt}</button>
           ))}
         </div>

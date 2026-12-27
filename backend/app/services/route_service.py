@@ -50,12 +50,26 @@ def compute_route(origin: str, destination: str, mode: str = "DRIVE") -> dict:
         return {"status": "not_found", "reason": "The routing provider did not find a route for these locations.", "provider": "Google Routes"}
     summaries = []
     for index, route in enumerate(routes[:3]):
+        distance_meters = route.get("distanceMeters")
+        duration_seconds = route.get("duration")
+        static_seconds = route.get("staticDuration")
+        try:
+            duration_minutes = round(float(str(duration_seconds).removesuffix("s")) / 60, 1)
+        except (TypeError, ValueError):
+            duration_minutes = None
+        try:
+            static_minutes = round(float(str(static_seconds).removesuffix("s")) / 60, 1)
+        except (TypeError, ValueError):
+            static_minutes = None
         summaries.append({
             "index": index,
             "description": route.get("description") or ("Recommended route" if index == 0 else f"Alternative {index}"),
-            "distance_meters": route.get("distanceMeters"),
-            "duration": route.get("duration"),
-            "static_duration": route.get("staticDuration"),
+            "distance_meters": distance_meters,
+            "distance_km": round(distance_meters / 1000, 2) if isinstance(distance_meters, (int, float)) else None,
+            "duration": duration_seconds,
+            "duration_minutes": duration_minutes,
+            "static_duration": static_seconds,
+            "static_minutes": static_minutes,
             "encoded_polyline": (route.get("polyline") or {}).get("encodedPolyline"),
         })
     return {

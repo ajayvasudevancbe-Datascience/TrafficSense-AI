@@ -55,8 +55,3 @@ body {
   @apply px-3 py-2 text-sm text-slate-200;
 }
 
-/* leaflet container needs an explicit height */
-.leaflet-container {
-  background: #0a1524;
-  font-family: inherit;
-}

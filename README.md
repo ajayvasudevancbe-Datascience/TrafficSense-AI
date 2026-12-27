@@ -2,7 +2,7 @@
 
 **Intelligent Traffic Prediction & Smart City Analytics Platform**
 
-TrafficSense AI takes a traffic dataset — uploaded by you or the bundled public sample — and runs the full analytics pipeline on it: profiling and EDA, traffic volume forecasting with four ML models, congestion classification, accident-risk modelling when real labels exist, an interactive OpenStreetMap view, a Gemini chatbot and a LangGraph tool-calling agent, plus PDF / Excel / CSV reports. Every number shown comes from the backend computing on the loaded dataset; where the data cannot support a claim, the app says so instead of guessing.
+TrafficSense AI takes a traffic dataset — uploaded by you or the bundled public sample — and runs the full analytics pipeline on it: profiling and EDA, traffic volume forecasting with four ML models, congestion classification, accident-risk modelling when real labels exist, Traffic Risk Intelligence, a Gemini chatbot and a LangGraph tool-calling agent, plus PDF / Excel / CSV reports. Every number shown comes from the backend computing on the loaded dataset; where the data cannot support a claim, the app says so instead of guessing.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
@@ -14,8 +14,8 @@ TrafficSense AI takes a traffic dataset — uploaded by you or the bundled publi
 | 2 | Traffic volume prediction (hourly / daily / weekly where the data supports it; Linear Regression, Random Forest, Gradient Boosting, XGBoost vs a naive baseline; MAE, MSE, RMSE, R²; saved models) | Traffic Prediction | `prediction_service` |
 | 3 | Congestion detection (Low / Medium / High from the dataset's own volume percentiles) | Congestion Detection | `congestion_service` |
 | 4 | Accident risk (classifier only when a real accident label exists; otherwise an "unavailable" status with the reason) | Accident Risk Analysis | `accident_risk_service` |
-| 5 | Traffic map (Leaflet + OpenStreetMap from dataset coordinates; no invented geography) | Traffic Map | `map_service` |
-| 6 | Traffic-only AI chatbot with dataset-independent road knowledge, grounded dataset evidence, and optional provider-backed route summaries | AI Chatbot | `gemini_service`, `route_service` |
+| 5 | Random Forest congestion and road-risk classifiers, holdout metrics, confusion matrices, saved predictions, volume alerts and anomaly flags | Traffic Risk Intelligence | `risk_service` |
+| 6 | Traffic-only AI chatbot with all seven reference CSVs, selected-dataset SQL evidence, saved model results, curated road knowledge, and optional provider-backed route summaries | AI Chatbot | `gemini_service`, `traffic_knowledge_service`, `route_service` |
 | 7 | LangGraph AI agent with six Python tools and a numeric guard | AI Agent | `agent_service` |
 | 8 | PDF, Excel and CSV reports | Reports | `report_service` |
 | 9 | Smart-city dashboard (all values from the loaded dataset) | Dashboard | `dashboard_service` |
@@ -23,7 +23,7 @@ TrafficSense AI takes a traffic dataset — uploaded by you or the bundled publi
 
 ## Tech stack
 
-- **Frontend:** React 18, Vite 5, TypeScript, Tailwind CSS, Recharts, Leaflet + react-leaflet (OpenStreetMap tiles)
+- **Frontend:** React 18, Vite 5, TypeScript, Tailwind CSS, Recharts
 - **Backend:** Python 3.10+, FastAPI, Pydantic, SQLAlchemy, SQLite
 - **Data science:** pandas, NumPy, SciPy, Matplotlib, Seaborn
 - **Machine learning:** scikit-learn (Linear Regression, Random Forest, Gradient Boosting, classifiers), XGBoost, joblib
@@ -35,22 +35,23 @@ TrafficSense AI takes a traffic dataset — uploaded by you or the bundled publi
 TrafficSense_AI/
 ├── frontend/                 React + Vite + TypeScript + Tailwind app (11 pages)
 │   ├── src/pages/            Dashboard, DataAnalysis, Prediction, Congestion, AccidentRisk,
-│   │                         TrafficMap, Chatbot, Agent, Reports, History, Settings
+│   │                         RiskIntelligence, Chatbot, Agent, Reports, History, Settings
 │   ├── src/components/       Layout (sidebar + dataset selector), shared UI
 │   └── src/lib/              API client, dataset context, chart theme
 ├── backend/
 │   ├── app/
-│   │   ├── api/              FastAPI routers (datasets, eda, prediction, congestion, accident, geo, ai, reports, history, settings)
+│   │   ├── api/              FastAPI routers (datasets, eda, prediction, congestion, accident, risk, ai, reports, history, settings)
 │   │   ├── core/             settings (.env), database engine/session
 │   │   ├── models/           SQLAlchemy tables
 │   │   ├── schemas/          Pydantic request / response models
-│   │   ├── services/         dataset, eda, prediction, congestion, accident_risk, map, gemini, report, history, dashboard, settings
+│   │   ├── services/         dataset, eda, prediction, congestion, accident_risk, risk, knowledge, gemini, report, history, dashboard, settings
 │   │   ├── agents/           the six agent tools (LangGraph uses them)
 │   │   └── utils/            JSON-safe serialisation
-│   ├── datasets/             sample_traffic.csv (synthetic), UCI 2017 extract, generate_sample.py, fetch_uci.py, uploads/
-│   ├── trained_models/       saved model artefacts (joblib) + metadata in SQLite
+│   ├── datasets/             seven prepared traffic/risk CSVs, UCI 2017 extract, generator, uploads/
+│   ├── models/               saved traffic-risk classifiers (joblib)
+    |-- trained_models/       saved traffic-volume forecasting artefacts
 │   ├── reports/              generated PDF / XLSX / CSV and charts
-│   ├── tests/                48 pytest tests
+    |-- tests/                pytest suite
 │   ├── main.py               FastAPI entry point (also serves the built frontend)
 │   ├── requirements.txt
 │   └── .env.example
@@ -95,6 +96,17 @@ npm install
 npm run dev                        # http://localhost:5173, /api proxied to 127.0.0.1:8000
 ```
 
+### Prepare risk datasets and train classifiers
+
+The seven prepared CSVs are checked in for reproducibility. Recreate them with:
+
+```bash
+cd backend
+python datasets/prepare_training_datasets.py
+```
+
+In the app, open **Traffic Risk Intelligence**, choose **Train both models**, then **Generate predictions**. The backend saves fitted artifacts under `backend/models` and stores measured holdout metrics and predictions in SQLite. The notebook [traffic_risk_training.ipynb](notebooks/traffic_risk_training.ipynb) runs the same preparation and training service.
+
 ### 3. Streamlit companion
 
 The optional `streamlit_app.py` provides a cloud-friendly chat and dataset view backed by the same FastAPI service:
@@ -128,9 +140,7 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 
 ### Optional route lookup
 
-To enable natural-language route distance and travel-time lookups, set `GOOGLE_MAPS_API_KEY` in `backend/.env` and enable Google Routes API for that Google Cloud project. Restrict the key to the Routes API, configure billing/quota limits, and keep the key on the backend. Route results include the provider and retrieval time. For an embedded map in chat, optionally set `VITE_GOOGLE_MAPS_EMBED_KEY` in `frontend/.env` and enable Maps Embed API.
-
-Datasets with named locations but no coordinate columns can optionally be mapped by clicking **Locate places on map**. Set `VITE_GOOGLE_MAPS_BROWSER_KEY` in `frontend/.env`, enable Maps JavaScript API and Geocoding API, and restrict the browser key to your app's HTTP referrers and only the required APIs. The map asks before sending up to 50 place names to Google, omits partial matches, and does not save resolved coordinates back into the uploaded dataset. This may use billable API quota. Restart Vite after changing this setting. Without a browser key, add latitude and longitude columns for a dataset map. Current traffic incidents, closures, weather and transit schedules are not inferred from a route estimate and need their own verified provider integrations.
+To enable natural-language route distance and travel-time lookups, set `GOOGLE_MAPS_API_KEY` in `backend/.env` and enable Google Routes API for that Google Cloud project. Restrict the key to the Routes API, configure billing/quota limits, and keep the key on the backend. Route results include the provider and retrieval time. The application does not render a traffic map. Current traffic incidents, closures, weather and transit schedules are not inferred from a route estimate and need their own verified provider integrations.
 - The agent is a LangGraph tool loop over six Python tools — `analyze_dataset`, `predict_traffic`, `classify_congestion`, `evaluate_models`, `analyze_location`, `generate_report`. All numbers come from Python; a numeric check rejects an answer that cites a number absent from tool output and asks the model to redo it once.
 - Without a key or another configured provider, the analytics application still runs and the assistant reports that AI is not configured.
 
@@ -151,7 +161,6 @@ See [docs/DATASETS.md](docs/DATASETS.md) for column mapping rules and validation
 - **Congestion**: Low / Medium / High from the dataset's own volume percentiles (default P50 / P85, adjustable in Settings) — not a universal traffic standard.
 - **Confidence**: forecasts are point estimates. No confidence figure is shown unless a method justifies one.
 - **Accident risk**: a classifier (Gradient Boosting) is trained only when the dataset has an accident/crash label column with at least two classes and enough examples per class. Its output is described as estimated risk scores — not calibrated accident probabilities (the API returns `calibrated: false` and the Brier score).
-- **Maps**: pins come only from latitude/longitude columns that exist in the dataset. Without them the map page shows a location table and says why there is no map.
 
 ## API overview
 
@@ -169,7 +178,9 @@ Interactive docs: `http://127.0.0.1:8000/docs`. Full reference: [docs/API.md](do
 | GET | `/api/predict/models/{id}`, `/api/predict/forecasts/{id}` | Saved models and forecasts |
 | GET | `/api/congestion/{id}` | Congestion analysis |
 | GET | `/api/accident-risk/{id}` | Accident-risk model or unavailable status |
-| GET | `/api/map/{id}` | Map points / location table |
+| GET | `/api/risk/{id}` | Saved model metrics and prediction summary |
+| POST | `/api/risk/train` | Train and save congestion and road-risk Random Forest models |
+| POST | `/api/risk/{id}/predict` | Generate and persist predictions for a dataset |
 | GET | `/api/ai/status` | Gemini configured status |
 | POST | `/api/chat`, `/api/agent/run` | Chatbot and LangGraph agent |
 | GET | `/api/chat/sessions/{id}`, `/api/chat/sessions/{sid}/messages`, `/api/agent/runs/{id}` | Chat & agent history |
@@ -184,7 +195,7 @@ cd backend
 pytest -q
 ```
 
-The suite covers data ingestion and validation, EDA, forecasting, congestion, accident risk, maps, reports, history, chatbot and agent behaviour, provider fallback, document extraction, and numeric verification. The frontend build runs TypeScript checking before Vite.
+The suite covers data ingestion and validation, EDA, forecasting, congestion, accident risk, traffic-risk training and predictions, reports, history, chatbot and agent behaviour, provider fallback, document extraction, and numeric verification. The frontend build runs TypeScript checking before Vite.
 
 ## Design decisions
 
@@ -197,4 +208,3 @@ The suite covers data ingestion and validation, EDA, forecasting, congestion, ac
 
 UCI Machine Learning Repository — *Metro Interstate Traffic Volume* dataset (hourly I-94 westbound traffic volume, Minneapolis–St Paul, with weather and holiday fields): https://archive.ics.uci.edu/ml/datasets/metro+interstate+traffic+volume
 
-Map tiles © OpenStreetMap contributors.

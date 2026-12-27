@@ -20,14 +20,6 @@ function durationMinutes(value?: string) {
   return Number.isFinite(seconds) ? `${Math.round(seconds / 60)} min` : 'Unavailable'
 }
 
-function embeddedRouteMap(route: RouteInfo): string | null {
-  const key = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.VITE_GOOGLE_MAPS_EMBED_KEY
-  if (!key || !route.origin || !route.destination) return null
-  const mode = route.travel_mode === 'TRANSIT' ? 'transit' : route.travel_mode === 'WALK' ? 'walking' : route.travel_mode === 'TWO_WHEELER' ? 'bicycling' : 'driving'
-  const params = new URLSearchParams({ key, origin: route.origin, destination: route.destination, mode })
-  return `https://www.google.com/maps/embed/v1/directions?${params.toString()}`
-}
-
 function fileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -217,7 +209,6 @@ export default function Chatbot() {
             </div>}
             {messages.map((message, i) => <div key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm ${message.role === 'user' ? 'ml-auto bg-sky-400/20 text-sky-100' : 'bg-navy-700/60 text-slate-100'}`}><div className="mb-0.5 text-[10px] uppercase tracking-wide text-slate-400">{message.role === 'user' ? 'You' : 'TrafficSense assistant'}</div>{message.content}
               {message.route?.status === 'ok' && <div className="mt-3 rounded-lg border border-navy-500 bg-navy-900/80 p-3 text-xs text-slate-200">
-                {embeddedRouteMap(message.route) && <iframe title={`Route from ${message.route.origin} to ${message.route.destination}`} src={embeddedRouteMap(message.route)!} className="mb-3 h-56 w-full rounded-md border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" allowFullScreen />}
                 <div className="font-medium text-sky-200">Route · {message.route.origin} → {message.route.destination}</div>
                 <div className="mt-2 space-y-1">{message.route.routes?.map((route) => <div key={route.index} className="flex flex-wrap gap-x-3"><span>{route.description}</span><span>{typeof route.distance_meters === 'number' ? `${(route.distance_meters / 1000).toFixed(1)} km` : 'Distance unavailable'}</span><span>{durationMinutes(route.duration)}</span>{message.route?.traffic_aware && <span className="text-amber-300">traffic-aware estimate</span>}</div>)}</div>
                 <a className="mt-2 inline-block text-sky-300 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(message.route.origin || '')}&destination=${encodeURIComponent(message.route.destination || '')}&travelmode=${message.route.travel_mode === 'TRANSIT' ? 'transit' : message.route.travel_mode === 'WALK' ? 'walking' : message.route.travel_mode === 'TWO_WHEELER' ? 'bicycling' : 'driving'}`}>Open route in Google Maps</a>

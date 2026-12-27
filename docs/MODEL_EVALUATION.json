@@ -1,0 +1,117 @@
+{
+  "models": [
+    {
+      "model_type": "congestion",
+      "model_name": "RandomForestClassifier",
+      "algorithm": "Random Forest Classifier",
+      "metrics": {
+        "accuracy": 0.8956,
+        "precision": 0.8475,
+        "recall": 0.9021,
+        "f1": 0.8675
+      },
+      "confusion_matrix": [
+        [
+          856,
+          57,
+          22
+        ],
+        [
+          19,
+          500,
+          72
+        ],
+        [
+          0,
+          12,
+          205
+        ]
+      ],
+      "class_labels": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "features": [
+        "hour",
+        "day_of_week",
+        "month",
+        "is_weekend",
+        "weather",
+        "temperature_c",
+        "rain_mm",
+        "snow_mm",
+        "cloud_pct"
+      ],
+      "train_samples": 6970,
+      "test_samples": 1743,
+      "training_source": "Observed UCI Metro Interstate traffic and weather; congestion labels are derived from training-only P50/P85 traffic-volume thresholds.",
+      "artifact_path": "models\\congestion_random_forest.joblib",
+      "created_at_utc": "2026-12-27T11:30:39.738208+00:00"
+    },
+    {
+      "model_type": "road_risk",
+      "model_name": "RandomForestClassifier",
+      "algorithm": "Random Forest Classifier",
+      "metrics": {
+        "accuracy": 0.7535,
+        "precision": 0.5014,
+        "recall": 0.5063,
+        "f1": 0.5038
+      },
+      "confusion_matrix": [
+        [
+          244,
+          69,
+          0
+        ],
+        [
+          66,
+          190,
+          1
+        ],
+        [
+          0,
+          6,
+          0
+        ]
+      ],
+      "class_labels": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "features": [
+        "hour",
+        "day_of_week",
+        "month",
+        "is_weekend",
+        "road_class",
+        "lanes",
+        "speed_limit_kmph",
+        "road_capacity_veh_hr",
+        "urban",
+        "road_condition",
+        "base_road_condition",
+        "traffic_volume",
+        "vehicle_count",
+        "average_speed_kmph",
+        "weather",
+        "temperature_c",
+        "rain_mm",
+        "snow_mm",
+        "cloud_pct",
+        "visibility_km",
+        "signal_count",
+        "avg_cycle_sec",
+        "signal_coordination",
+        "historical_accidents_30d"
+      ],
+      "train_samples": 2304,
+      "test_samples": 576,
+      "training_source": "Synthetic, labeled road/vehicle/weather/signal/incident records. Metrics measure this synthetic holdout only; validate against real local incident labels before operational use.",
+      "artifact_path": "models\\road_risk_random_forest.joblib",
+      "created_at_utc": "2026-12-27T11:30:40.141130+00:00"
+    }
+  ]
+}

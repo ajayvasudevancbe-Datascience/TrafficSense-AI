@@ -5,7 +5,7 @@ import DataAnalysis from './pages/DataAnalysis'
 import Prediction from './pages/Prediction'
 import Congestion from './pages/Congestion'
 import AccidentRisk from './pages/AccidentRisk'
-import TrafficMap from './pages/TrafficMap'
+import RiskIntelligence from './pages/RiskIntelligence'
 import Chatbot from './pages/Chatbot'
 import Agent from './pages/Agent'
 import Reports from './pages/Reports'
@@ -21,7 +21,7 @@ export default function App() {
         <Route path="/prediction" element={<Prediction />} />
         <Route path="/congestion" element={<Congestion />} />
         <Route path="/accident-risk" element={<AccidentRisk />} />
-        <Route path="/map" element={<TrafficMap />} />
+        <Route path="/risk-intelligence" element={<RiskIntelligence />} />
         <Route path="/chatbot" element={<Chatbot />} />
         <Route path="/agent" element={<Agent />} />
         <Route path="/reports" element={<Reports />} />

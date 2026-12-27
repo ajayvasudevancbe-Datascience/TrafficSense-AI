@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import accident, ai, congestion, datasets, eda, geo, history, prediction, reports, settings_api
+from app.api import accident, ai, congestion, datasets, eda, history, prediction, reports, risk, settings_api
 from app.core.config import settings
 from app.core.db import SessionLocal, init_db
 from app.services.dataset_service import DatasetError, ingest_sample
@@ -50,7 +50,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (datasets, eda, prediction, congestion, accident, geo, ai, reports, history, settings_api):
+for module in (datasets, eda, prediction, congestion, accident, risk, ai, reports, history, settings_api):
     app.include_router(module.router)
 
 

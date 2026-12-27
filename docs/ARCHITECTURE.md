@@ -1,72 +1,23 @@
 # Architecture
 
-## Overview
+TrafficSense AI uses FastAPI services for data processing and a React frontend that displays backend results. SQLAlchemy stores uploaded dataset metadata, forecast/model history, chats, reports, and road-risk prediction records.
 
-TrafficSense AI is a FastAPI backend that owns every calculation and a React single-page app that only draws what the backend returns.
+## Data flow
 
-```
-Browser (React + Vite + TS + Tailwind)
-   │  fetch /api/*  (JSON)
-   ▼
-FastAPI routers (api/)  →  Pydantic schemas (schemas/)
-   │
-   ▼
-Services (services/)  — the only place computation happens
-   ├─ dataset_service      uploads, column detection, mapping, validation, profiling
-   ├─ eda_service          statistics, missing, duplicates, outliers, correlations, charts
-   ├─ prediction_service   chronological split, 4 models + baseline, metrics, artifacts, forecasts
-   ├─ congestion_service   percentile thresholds → Low / Medium / High
-   ├─ accident_risk_service  classifier only when real labels exist
-   ├─ map_service          location aggregates / coordinates
-   ├─ gemini_service       evidence bundle + grounded chatbot (google-genai)
-   ├─ agent_service + agents/tools.py   LangGraph tool-calling loop over 6 Python tools
-   ├─ report_service       PDF (ReportLab), Excel (openpyxl), CSV
-   ├─ history_service      list / delete everything
-   ├─ dashboard_service    dashboard KPIs from the loaded dataset
-   └─ settings_service     congestion thresholds in SQLite
-   │
-   ▼
-SQLite (app.db)   +   files: datasets/uploads, trained_models, reports, reports/charts
-   │
-   └──► Gemini API (only gemini_service and agent_service; key from backend/.env)
-```
+- Dataset uploads are validated and profiled by `dataset_service`; pandas based EDA and reports compute values in backend services.
+- Existing traffic volume forecasting remains in `prediction_service` and saves artifacts under `backend/trained_models`.
+- `risk_service` cleans and deduplicates the seven prepared CSVs, uses sklearn imputation/encoding, makes chronological splits, trains Random Forest classifiers, computes holdout metrics, and saves artifacts under `backend/models`.
+- Congestion labels use P50/P85 volume cutoffs learned from training rows. Traffic volume is excluded from classifier features. Road-risk features exclude the target labels and synthetic target score.
+- `risk_model_runs` stores model metadata, metrics, confusion matrices, source, sample counts, and artifact path. `risk_prediction_records` stores each selected-dataset prediction batch with separate observed volume/congestion fields.
+- `traffic_knowledge_service` loads traffic, road, vehicle, accident, weather, signal, and curated knowledge CSVs. The chatbot gets Python-computed summaries and matching records, selected dataset SQL evidence, saved model metrics, and optional verified route-provider output.
+- Reports preserve PDF, Excel, and CSV export and add a Traffic risk workbook section / PDF summary when predictions or model runs exist.
 
-## Request flow (example: train a model)
+## Data provenance
 
-1. `POST /api/predict/train {dataset_id, horizon}` → `prediction_service.train_models(df, horizon)`
-2. `prepare_training_data` resamples the target (hourly / daily / weekly) and builds features: calendar fields plus lags from the past only (`lag_1`, `lag_24` for hourly; `lag_1`, `lag_7` for daily; `lag_1`, `lag_2` for weekly). Rows with missing lags are dropped; there is no target leakage.
-3. A chronological split keeps the newest 20% as the holdout. A naive lag baseline is scored first; then LinearRegression, RandomForestRegressor, GradientBoostingRegressor and XGBRegressor are fitted on the same split.
-4. The best model (lowest holdout RMSE) is saved with `joblib` to `trained_models/model_<dataset>_<horizon>_<ts>.joblib` (model + features + recent history + last timestamp). Every model's metrics are stored in `model_runs`, the best one flagged `is_best` and carrying the artefact path.
-5. `POST /api/predict/forecast {model_run_id, periods}` loads the artefact and forecasts recursively: each future point's lag features come from the history plus earlier forecasts.
+The 2017 UCI traffic extract provides observed traffic and weather. Generated road, vehicle, signal, and incident records use a fixed seed and are labeled `record_source=synthetic`; curated knowledge uses `record_source=curated`. Road-risk metrics therefore describe a synthetic holdout, not real-world accident accuracy. Validate against local observed incident labels before operational decisions. Uploaded accident counts are only described as observed when a mapped accident label exists.
 
-## Database schema (SQLAlchemy models in `app/models`)
+The backend does not display a traffic map. Road distance/time can be returned only from the configured Google Routes provider; straight-line distance is not substituted.
 
-| Table | What it stores |
-|-------|----------------|
-| `datasets` | name, original filename, stored path, source (`sample` / `upload`), rows, columns, mapping JSON, profile JSON, uploaded_at |
-| `model_runs` | dataset, horizon, model name, baseline/best flags, metrics JSON, features JSON, artefact path, created_at |
-| `prediction_runs` | dataset, model run, horizon, periods, result JSON (timestamps + predicted values), created_at |
-| `reports` | dataset, kind (pdf/xlsx/csv), filename, path, created_at |
-| `chat_sessions`, `chat_messages` | Gemini chatbot conversations (user / assistant messages) |
-| `agent_runs` | request, steps JSON (tool calls and tool results), final answer, created_at |
-| `app_settings` | congestion threshold percentiles |
+## Running
 
-## Honesty rules built into the backend
-
-- **Accident risk** returns `{"status": "unavailable", "reason": ..., "detail": ..., "statement": ...}` whenever there is no label column, a single-class label, or too few examples per class. It never fabricates predictions.
-- **Forecasts** carry point estimates only. No confidence figure is produced unless a method justifies one.
-- **Congestion** thresholds are computed from the loaded dataset's own volume percentiles (default P50 / P85), so the bands always describe that dataset; they are not a universal traffic standard.
-- **Maps** return `no_coordinates` / `no_location` statuses with a reason when the dataset cannot be placed on a map.
-- **Sample data** is labelled as sample (synthetic) on every screen; the API returns `is_sample: true`.
-- **Gemini** answers are grounded in a backend evidence bundle; the agent's numeric guard rejects figures that no tool produced.
-
-## Error shape
-
-All API errors are HTTP 4xx/5xx with `{"detail": {"code": "...", "message": "..."}}` (for example `invalid_dataset`, `dataset_not_found`, `prediction_error`, `not_configured`, `invalid_key`, `quota`, `network`, `report_not_found`, `unknown_column`, `settings_error`). The frontend shows `message` verbatim.
-
-## Frontend structure
-
-- `src/lib/dataset.tsx` — fetches `/api/datasets` once and shares the selected dataset id (persisted in localStorage) with every page.
-- `src/components/Layout.tsx` — sidebar navigation (11 pages), dataset selector, sample-data badge; collapses to a horizontal nav on small screens.
-- One page component per feature in `src/pages/`. Charts use Recharts; the map uses `react-leaflet` with OpenStreetMap tiles.
-- In production the FastAPI app serves `frontend/dist` (static assets + SPA fallback) at the same origin, so one URL runs everything.
+See [README](../README.md) for installation, data preparation, training, tests, and app startup.

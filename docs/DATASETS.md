@@ -17,7 +17,7 @@ python datasets/generate_sample.py
 - Hourly traffic volume for westbound I-94, Minneapolis–St Paul, 2012-10-02 → 2018-09-30, with weather (temperature, rain, snow, clouds, weather description) and a holiday field.
 - Columns: `holiday, temp, rain_1h, snow_1h, clouds_all, weather_main, weather_description, date_time, traffic_volume`.
 - `datasets/uci_interstate_traffic_2017_extract.csv` in this repo is the 2017 year (10,605 rows). `python datasets/fetch_uci.py` downloads the complete file.
-- **It has no accident/crash label**, so the Accident Risk page shows an unavailable status with the reason instead of predicting. It also has no location column or coordinates, so the Map page shows "nothing to map" with an explanation.
+- **It has no accident/crash label**, so the Accident Risk page shows an unavailable status with the reason instead of predicting. It has no accident/crash label; observed accident counts remain unavailable unless an uploaded dataset provides a mapped label.
 
 | Mapping role | UCI column detected |
 |--------------|--------------------|
@@ -58,3 +58,8 @@ The suggested mapping is stored with the dataset and can be corrected on the **T
 ## Forensic note on the sample dataset
 
 The sample's `traffic_volume` is built from a double-peaked daily profile (morning and evening peaks), a weekday/weekend factor, a small seasonal term and 7% noise, with `vehicle_count ≈ 0.42 × traffic_volume`. Its coordinates are centred near Kochi, India, purely so the map has three plausible points to draw for sample data — they do not represent real measurements of those places.
+
+
+## Prepared Traffic Risk Intelligence datasets
+
+The reproducible files `traffic_data.csv`, `road_details.csv`, `vehicle_data.csv`, `accident_data.csv`, `weather_data.csv`, `traffic_signals.csv`, and `traffic_knowledge.csv` are built by `datasets/prepare_training_datasets.py`. Observed UCI traffic/weather rows carry `record_source=observed_uci`; road, vehicle, incident, and signal support rows are synthetic and explicitly labeled. Knowledge rows are marked `curated`. The congestion classifier uses observed UCI volume-derived labels and excludes traffic volume from features. The road-risk classifier's labels are synthetic, so its holdout metrics are not evidence of real-world accident performance.

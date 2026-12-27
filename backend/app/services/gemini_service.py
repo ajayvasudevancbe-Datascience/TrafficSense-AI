@@ -6,6 +6,7 @@ returned by an endpoint, logged or written into a report.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from app.core.config import settings
@@ -32,11 +33,12 @@ def _classify_exception(exc: Exception) -> GeminiError:
     return classify_error(exc)
 
 
-def build_evidence(db, dataset_row, df, mapping: dict[str, Any]) -> dict[str, Any]:
+def build_evidence(db, dataset_row, df, mapping: dict[str, Any], question: str = "") -> dict[str, Any]:
     """A compact, real summary of the dataset and its results for grounding answers."""
     import pandas as pd
 
-    from app.models import ModelRun, PredictionRun
+    from app.models import Dataset, ModelRun, PredictionRun, RiskModelRun, RiskPredictionRecord
+    from app.services.dataset_service import load_dataset_frame
     from app.services.congestion_service import congestion_summary
     from app.services.settings_service import get_thresholds
     from app.services.accident_risk_service import accident_risk_analysis
@@ -54,14 +56,26 @@ def build_evidence(db, dataset_row, df, mapping: dict[str, Any]) -> dict[str, An
     evidence["column_availability"] = {
         "mapping": mapping,
         "timestamp_available": "timestamp" in df.columns and pd.api.types.is_datetime64_any_dtype(df["timestamp"]),
-        "latitude_available": "latitude" in df.columns,
-        "longitude_available": "longitude" in df.columns,
-        "map_available": "latitude" in df.columns and "longitude" in df.columns,
         "accident_label_column": mapping.get("accident_label"),
         "vehicle_type_column": mapping.get("vehicle_type"),
         "speed_column": mapping.get("speed"),
         "congestion_level_column": mapping.get("congestion_level"),
     }
+    sql_datasets = []
+    for stored in db.query(Dataset).order_by(Dataset.id.desc()).limit(10).all():
+        try:
+            other_df, _ = load_dataset_frame(stored)
+            other = {"id": stored.id, "name": stored.name, "source": stored.source, "rows": int(len(other_df)), "columns": list(map(str, other_df.columns))}
+            if "traffic_volume" in other_df:
+                values = pd.to_numeric(other_df["traffic_volume"], errors="coerce").dropna()
+                other["traffic_volume"] = {"count": int(len(values)), "mean": round(float(values.mean()), 2) if len(values) else None, "min": round(float(values.min()), 2) if len(values) else None, "max": round(float(values.max()), 2) if len(values) else None, "sum": round(float(values.sum()), 2) if len(values) else None}
+                if "location" in other_df:
+                    grouped = other_df.assign(_volume=pd.to_numeric(other_df["traffic_volume"], errors="coerce")).dropna(subset=["location", "_volume"]).groupby("location")
+                    other["by_road"] = [{"road": str(name), "records": int(len(group)), "mean_volume": round(float(group["_volume"].mean()), 2), "vehicle_count": round(float(pd.to_numeric(group["vehicle_count"], errors="coerce").mean()), 2) if "vehicle_count" in group else None, "average_speed": round(float(pd.to_numeric(group["speed"], errors="coerce").mean()), 2) if "speed" in group else None} for name, group in grouped]
+            sql_datasets.append(other)
+        except Exception:  # noqa: BLE001
+            sql_datasets.append({"id": stored.id, "name": stored.name, "source": stored.source, "status": "stored file unavailable"})
+    evidence["connected_sql_datasets"] = sql_datasets
     target = "traffic_volume" if "traffic_volume" in df.columns else None
     if target:
         s = pd.to_numeric(df[target], errors="coerce").dropna()
@@ -145,19 +159,45 @@ def build_evidence(db, dataset_row, df, mapping: dict[str, Any]) -> dict[str, An
             points = json.loads(p.result_json or "[]")
             pmap.append({"horizon": p.horizon, "periods": p.periods, "created_at": jsonable(p.created_at), "points": points[:12]})
         evidence["recent_forecasts"] = pmap
+    model_rows = db.query(RiskModelRun).order_by(RiskModelRun.id.desc()).all()
+    if model_rows:
+        latest = {}
+        for model in model_rows:
+            latest.setdefault(model.model_type, {
+                "model": model.model_name, "algorithm": model.algorithm,
+                "metrics": json.loads(model.metrics_json or "{}"),
+                "training_source": model.training_source, "train_samples": model.train_samples,
+                "test_samples": model.test_samples, "created_at": jsonable(model.created_at),
+            })
+        evidence["risk_models"] = latest
+    risk_latest = db.query(RiskPredictionRecord).filter(RiskPredictionRecord.dataset_id == dataset_row.id).order_by(RiskPredictionRecord.id.desc()).first()
+    if risk_latest:
+        risk_records = db.query(RiskPredictionRecord).filter(RiskPredictionRecord.dataset_id == dataset_row.id, RiskPredictionRecord.batch_id == risk_latest.batch_id).all()
+        evidence["risk_predictions"] = {
+            "batch_id": risk_latest.batch_id,
+            "records": len(risk_records),
+            "congestion_distribution": {band: sum(r.predicted_congestion == band for r in risk_records) for band in ("Low", "Medium", "High")},
+            "risk_distribution": {band: sum(r.predicted_risk == band for r in risk_records) for band in ("Low", "Medium", "High")},
+            "roads": [{"road": road, "mean_score": round(sum(r.road_risk_score for r in rows) / len(rows), 2), "predicted_risk": max(("Low", "Medium", "High"), key=lambda label: sum(r.predicted_risk == label for r in rows)), "records": len(rows)} for road in sorted({r.road_name for r in risk_records}) for rows in [[r for r in risk_records if r.road_name == road]]],
+        }
+    try:
+        from app.services.traffic_knowledge_service import knowledge_evidence
+        evidence["traffic_knowledge"] = knowledge_evidence(question)
+    except Exception:  # noqa: BLE001
+        evidence["traffic_knowledge"] = {"available": False, "reason": "Bundled knowledge base unavailable."}
     return jsonable(evidence)
 
 
 SYSTEM_PROMPT = (
-    "You are TrafficSense AI, a specialized traffic, roads, maps, navigation, transportation, and traffic-analytics assistant. Answer only questions about roads and highways, traffic conditions, route planning, distance and travel time, signals and junctions, congestion, incidents, public transport, road safety, weather impacts on travel, predictions, or TrafficSense features and datasets. For unrelated questions, reply exactly: 'I am TrafficSense AI, a specialized traffic and transportation assistant. I can help with roads, maps, routes, distance, travel time, traffic conditions, congestion, road safety, public transport, and traffic analytics. Please ask me a traffic-related question.'\n"
+    "You are TrafficSense AI, a specialized traffic, roads, navigation, transportation, and traffic-analytics assistant. Answer questions about roads and highways, traffic conditions, route planning, distance and travel time, signals and junctions, congestion, incidents, public transport, road safety, weather impacts on travel, predictions, or TrafficSense datasets. For unrelated questions, say you specialize in traffic and transportation and invite a traffic-related question.\n"
     "Answer general traffic and global road questions even when no dataset is loaded; do not ask for a dataset unless the answer depends on the user's data. Use the country's rules and context asked about, and never assume every road follows Indian rules.\n"
-    "Explain how to use the features that exist in this application. Dataset files supported by the app are CSV, Excel, and JSON. Static image attachments can be discussed when supplied in the current chat. The map plots coordinates from the selected dataset; it is not a connected-camera directory. Do not claim the app supports live camera feeds, connected camera locations, video processing, or other features that are not present. If asked about an unsupported capability, say so clearly and suggest the closest available workflow.\n"
+    "Explain how to use features that exist in this application. Dataset files supported by the app are CSV, Excel, and JSON. Static image attachments can be discussed when supplied in the current chat. Do not claim live camera feeds, connected camera locations, or video processing are available.\n"
     "When an EVIDENCE block is present, it was computed by Python from the currently loaded dataset. Rules:\n"
-    "1. Use only values in EVIDENCE for claims about the loaded dataset. Never invent traffic counts, dataset statistics, model metrics, or forecasts. General explanations and app instructions do not need to appear in EVIDENCE.\n"
+    "1. Use only values in EVIDENCE for claims about the loaded dataset or bundled knowledge base. Never invent traffic counts, dataset statistics, model metrics, risk predictions, or forecasts. Use Python/SQL-computed evidence for numerical answers. General explanations and app instructions do not need to appear in EVIDENCE.\n"
     "2. If a dataset-specific answer is absent from EVIDENCE, say the available data does not show it and explain what column or analysis would be needed. Without a dataset, answer TrafficSense and general traffic questions normally, but do not invent measurements.\n"
     "3. Mention the dataset name and that sample datasets are synthetic when relevant.\n"
     "4. If asked for a prediction and there is no trained model or forecast in EVIDENCE, explain that a model must first be trained on the Traffic Prediction page.\n"
-    "5. Explain ML results such as MAE, RMSE, and R2 in plain language. Distinguish observed image details from uncertain interpretation.\n"
+    "5. Explain ML results such as MAE, RMSE, R2, accuracy, precision, recall, and F1 in plain language. Clearly distinguish observed measurements and accident labels from predicted congestion and risk scores. A risk score is not an accident probability unless calibration evidence says so. Distinguish observed image details from uncertain interpretation.\n"
     "6. Keep replies clear and direct, usually 2-5 sentences. Give more detail when requested and use short steps for how-to questions.\n"
     "7. Route and live conditions: use ROUTE_LOOKUP evidence when present. Never invent distance, ETA, route names, tolls, closures, incidents, weather, or current traffic. Distinguish traffic-aware estimates from live incident data. If route lookup says unavailable or not_found, say that clearly; if a required origin or destination is missing, ask for it. Follow-up questions should retain the last explicit route from conversation history.\n"
     "8. Specific current traffic, reported incidents, public transport schedules, weather, and road closures require a verified connected provider. Without one, clearly say the current information cannot be verified. General explanations remain allowed.\n"
@@ -185,6 +225,28 @@ def answer_question(question: str, evidence: dict[str, Any] | None = None, histo
         parts.append("\nCONVERSATION SO FAR:\n" + convo)
     parts.append("\nUSER QUESTION:\n" + question)
     return _call_gemini("\n".join(parts), image=image)
+
+
+_EVIDENCE_NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+
+
+def unverified_numbers(answer: str, evidence_text: str) -> list[str]:
+    """Return numeric claims that are not present in the Python/SQL evidence."""
+    available = []
+    for value in _EVIDENCE_NUMBER.findall(evidence_text or ""):
+        try:
+            available.append(float(value.replace(",", "")))
+        except ValueError:
+            continue
+    invalid = []
+    for value in _EVIDENCE_NUMBER.findall(answer or ""):
+        try:
+            numeric = float(value.replace(",", ""))
+        except ValueError:
+            continue
+        if not any(abs(numeric - known) <= max(0.011, abs(known) * 0.0005) for known in available):
+            invalid.append(value)
+    return invalid
 
 
 def ping() -> dict[str, Any]:

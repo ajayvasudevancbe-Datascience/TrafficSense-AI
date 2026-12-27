@@ -116,7 +116,7 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         .all()
     ) if session else []
     history = [{"role": m.role, "content": m.content} for m in prior] if session else [m for m in body.history[-8:] if m.get("role") in {"user", "assistant"}]
-    evidence = gemini_service.build_evidence(db, row, df, mapping) if row is not None else None
+    evidence = gemini_service.build_evidence(db, row, df, mapping, body.message) if row is not None else {"traffic_knowledge": __import__("app.services.traffic_knowledge_service", fromlist=["knowledge_evidence"]).knowledge_evidence(body.message)}
     route_info = None
     route_pair = _route_pair(body.message)
     if route_pair is None and re.search(r"\b(traffic|alternative|fastest|shortest|route|eta|travel time)\b", body.message, re.IGNORECASE):
@@ -131,6 +131,15 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         evidence = {**(evidence or {}), "route_lookup": route_info}
     try:
         answer = gemini_service.answer_question(body.message, evidence, history, image=image, document_context=document_context)
+        if evidence:
+            grounding_text = json.dumps(evidence, ensure_ascii=False, default=str) + "\n" + body.message + "\n" + (document_context or "") + "\n" + "\n".join(item.get("content", "") for item in history)
+            unverified = gemini_service.unverified_numbers(answer, grounding_text)
+            if unverified:
+                correction = ("\nNUMERIC CHECK: Python/SQL evidence did not verify these numbers: " + ", ".join(unverified[:8]) + ". Rewrite the answer using numeric values from the evidence only. If the data does not contain a requested measurement, say it is unavailable.")
+                answer = gemini_service.answer_question(body.message + correction, evidence, history, image=image, document_context=document_context)
+                remaining = gemini_service.unverified_numbers(answer, grounding_text)
+                if remaining:
+                    answer = "I could not verify the numerical claims from the available traffic data. Please ask for a specific dataset metric or provide a source column that contains it."
     except GeminiError as exc:
         raise _gemini_http(exc) from exc
 

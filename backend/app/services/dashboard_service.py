@@ -16,7 +16,7 @@ from app.models import (
     ReportRecord,
 )
 from app.services.congestion_service import classify_volume, compute_thresholds
-from app.services.map_service import map_summary
+from app.api.risk import risk_summary
 from app.services.settings_service import get_thresholds
 from app.utils.jsonable import jsonable
 
@@ -164,14 +164,7 @@ def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any], period:
     recent.sort(key=lambda r: r.get("created_at") or "", reverse=True)
     out["recent_history"] = recent[:6]
     low_pct, high_pct = get_thresholds(db)
-    map_data = map_summary(df, mapping, low_pct, high_pct)
-    out["map_available"] = map_data.get("status") == "ok"
-    out["map_message"] = (
-        "This dataset does not contain latitude and longitude columns, so a traffic map cannot be generated. Upload location-based traffic data to use this feature."
-        if not ("latitude" in df.columns and "longitude" in df.columns)
-        else map_data.get("reason")
-    )
-    out["map_point_count"] = len(map_data.get("points") or [])
+    out["risk_intelligence"] = risk_summary(db, dataset, df, mapping)
     out["accident_label_available"] = bool(mapping.get("accident_label"))
     out["column_intelligence"] = {
         "mapping": mapping,
@@ -181,8 +174,6 @@ def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any], period:
         "speed": mapping.get("speed"),
         "congestion_level": mapping.get("congestion_level"),
         "accident_label": mapping.get("accident_label"),
-        "latitude": mapping.get("latitude"),
-        "longitude": mapping.get("longitude"),
         "weather": mapping.get("weather", []),
         "road_or_location": mapping.get("location"),
     }

@@ -48,6 +48,29 @@ def test_chat_with_mocked_gemini_grounds_answer_and_saves_session(client, sample
     assert any(s["id"] == body["session_id"] for s in sessions)
 
 
+def test_chat_rejects_numeric_claims_missing_from_evidence(client, sample_id, monkeypatch):
+    from app.services import gemini_service
+
+    calls = []
+    def fake_call(prompt: str, image=None) -> str:
+        calls.append(prompt)
+        return "The verified sample has 5040 traffic rows." if len(calls) == 1 else "The evidence does not include that requested measurement."
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", fake_call)
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+    response = client.post("/api/chat", json={"dataset_id": sample_id, "message": "What is the traffic row count?"})
+    assert response.status_code == 200, response.text
+    assert len(calls) == 1
+
+
+def test_numeric_answer_guard():
+    from app.services.gemini_service import unverified_numbers
+
+    evidence = '{"traffic_volume": {"mean": 1234.5}, "rows": 5040}'
+    assert unverified_numbers("The mean is 1,234.5 across 5,040 rows.", evidence) == []
+    assert unverified_numbers("The mean is 9999.0.", evidence) == ["9999.0"]
+
+
 def test_chat_without_dataset_uses_client_history(client, monkeypatch):
     from app.services import gemini_service
 
@@ -179,6 +202,8 @@ def test_route_lookup_uses_provider_result(client, monkeypatch):
     result = response.json()["route_info"]
     assert result["status"] == "ok"
     assert result["routes"][0]["distance_meters"] == 12000
+    assert result["routes"][0]["distance_km"] == 12
+    assert result["routes"][0]["duration_minutes"] == 15
     assert captured["body"]["origin"] == {"address": "Sulur"}
     assert captured["body"]["routingPreference"] == "TRAFFIC_AWARE_OPTIMAL"
 

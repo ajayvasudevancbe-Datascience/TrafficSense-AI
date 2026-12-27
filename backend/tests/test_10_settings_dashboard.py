@@ -22,7 +22,7 @@ def test_dashboard_summary_comes_from_the_dataset(client, sample_id):
     assert s["top_location"]["location"] == "North Junction"
     assert len(s["congestion"]["distribution"]) == 3
     assert len(d["trend"]) > 10
-    assert d["map_available"] is True
+    assert "risk_intelligence" in d
     assert d["accident_label_available"] is False
     assert isinstance(d["models"], list)
 
@@ -47,7 +47,7 @@ def test_dashboard_supports_daily_weekly_and_monthly_aggregation(client, sample_
         assert all(point["records"] > 0 for point in body["trend"])
 
 
-def test_dashboard_explains_missing_time_and_coordinate_columns_and_detects_roles(client):
+def test_dashboard_explains_missing_time_and_detects_roles(client):
     rows = [
         {"traffic_volume": 100 + i, "road_name": "Main Road", "speed_mph": 25 + i % 20, "vehicle_type": "car", "congestion_level": "medium", "incident_label": "incident" if i % 5 == 0 else "clear"}
         for i in range(60)
@@ -66,8 +66,7 @@ def test_dashboard_explains_missing_time_and_coordinate_columns_and_detects_role
 
     dashboard = client.get(f"/api/dashboard/{dataset['id']}").json()
     assert dashboard["trend_message"] == "No timestamp column is available in this dataset. Upload a dataset containing a valid date/time column to analyze traffic trends over time."
-    assert dashboard["map_message"] == "This dataset does not contain latitude and longitude columns, so a traffic map cannot be generated. Upload location-based traffic data to use this feature."
-    assert dashboard["map_available"] is False
+    assert "risk_intelligence" in dashboard
     assert dashboard["column_intelligence"]["accident_label"] == "incident_label"
 
     risk = client.get(f"/api/accident-risk/{dataset['id']}").json()

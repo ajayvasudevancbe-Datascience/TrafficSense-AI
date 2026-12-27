@@ -15,6 +15,7 @@ from app.models import (
     ModelRun,
     PredictionRun,
     ReportRecord,
+    RiskPredictionRecord,
 )
 from app.utils.jsonable import jsonable
 
@@ -107,6 +108,7 @@ def delete_dataset(db, dataset_id: int) -> dict[str, Any]:
         db.query(ChatMessage).filter(ChatMessage.session_id == session.id).delete()
         db.delete(session)
     db.query(PredictionRun).filter(PredictionRun.dataset_id == dataset_id).delete()
+    db.query(RiskPredictionRecord).filter(RiskPredictionRecord.dataset_id == dataset_id).delete()
     db.query(ModelRun).filter(ModelRun.dataset_id == dataset_id).delete()
     db.query(ReportRecord).filter(ReportRecord.dataset_id == dataset_id).delete()
     db.query(AgentRun).filter(AgentRun.dataset_id == dataset_id).delete()

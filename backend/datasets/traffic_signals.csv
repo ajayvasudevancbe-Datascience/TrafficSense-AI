@@ -1,0 +1,13 @@
+road_id,signal_count,avg_cycle_sec,signal_coordination,record_source
+SYN_R001,5,126,True,synthetic
+SYN_R002,7,116,True,synthetic
+SYN_R003,5,131,True,synthetic
+SYN_R004,6,60,False,synthetic
+SYN_R005,4,79,True,synthetic
+SYN_R006,0,107,True,synthetic
+SYN_R007,3,89,True,synthetic
+SYN_R008,3,128,True,synthetic
+SYN_R009,0,130,False,synthetic
+SYN_R010,1,137,False,synthetic
+SYN_R011,6,90,True,synthetic
+SYN_R012,1,139,False,synthetic

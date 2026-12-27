@@ -11,7 +11,7 @@ from typing import Any
 import pandas as pd
 
 from app.core.config import settings
-from app.models import AgentRun, Dataset, ModelRun, PredictionRun, ReportRecord
+from app.models import AgentRun, Dataset, ModelRun, PredictionRun, ReportRecord, RiskModelRun, RiskPredictionRecord
 from app.services.accident_risk_service import accident_risk_analysis
 from app.services.congestion_service import congestion_summary, classify_volume, compute_thresholds
 from app.services.eda_service import build_charts, run_eda
@@ -57,6 +57,17 @@ def _latest_agent_answer(db, dataset_id: int) -> str | None:
     return run.answer if run else None
 
 
+def _risk_evidence(db, dataset_id: int) -> tuple[list[RiskModelRun], list[RiskPredictionRecord]]:
+    models = []
+    for kind in ("congestion", "road_risk"):
+        model = db.query(RiskModelRun).filter(RiskModelRun.model_type == kind).order_by(RiskModelRun.id.desc()).first()
+        if model:
+            models.append(model)
+    latest = db.query(RiskPredictionRecord).filter(RiskPredictionRecord.dataset_id == dataset_id).order_by(RiskPredictionRecord.id.desc()).first()
+    records = db.query(RiskPredictionRecord).filter(RiskPredictionRecord.dataset_id == dataset_id, RiskPredictionRecord.batch_id == latest.batch_id).all() if latest else []
+    return models, records
+
+
 def generate_report(db, dataset: Dataset, df, mapping: dict[str, Any], kind: str) -> ReportRecord:
     kind = kind.lower()
     if kind not in ("pdf", "xlsx", "csv"):
@@ -97,6 +108,7 @@ def _write_pdf(path: Path, db, dataset: Dataset, df, mapping: dict[str, Any]) ->
     except Exception:  # noqa: BLE001
         cong = None
     accident = accident_risk_analysis(df, mapping)
+    risk_models, risk_records = _risk_evidence(db, dataset.id)
     header_style = styles["Heading2"]
     body_style = styles["BodyText"]
     story: list[Any] = []
@@ -207,7 +219,24 @@ def _write_pdf(path: Path, db, dataset: Dataset, df, mapping: dict[str, Any]) ->
         story.append(Paragraph(f"Unavailable: {accident.get('reason', '')} {accident.get('statement', '')}", body_style))
     story.append(Spacer(1, 8))
 
-    story.append(Paragraph("7. AI explanation", header_style))
+    story.append(Paragraph("7. Traffic risk intelligence", header_style))
+    if risk_models:
+        rows = [["Model", "Algorithm", "Accuracy", "Precision", "Recall", "F1", "Train", "Test", "Training source"]]
+        for model in risk_models:
+            metrics = json.loads(model.metrics_json or "{}")
+            rows.append([model.model_name, model.algorithm, _fmt(metrics.get("accuracy")), _fmt(metrics.get("precision")), _fmt(metrics.get("recall")), _fmt(metrics.get("f1")), model.train_samples, model.test_samples, model.training_source])
+        story.append(table(rows))
+    else:
+        story.append(Paragraph("No risk classifier has been trained yet.", body_style))
+    if risk_records:
+        distribution = [[label, sum(r.predicted_risk == label for r in risk_records)] for label in ("Low", "Medium", "High")]
+        story.append(Paragraph(f"Latest saved prediction batch: {len(risk_records)} records. The score and categories below are model predictions; they are not observed accident counts.", body_style))
+        story.append(table([["Predicted risk", "Records"], *distribution]))
+    else:
+        story.append(Paragraph("No saved risk prediction batch exists for this dataset.", body_style))
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("8. AI explanation", header_style))
     answer = _latest_agent_answer(db, dataset.id)
     if answer:
         story.append(Paragraph(answer.replace("\n", "<br/>")[:3000], body_style))
@@ -305,6 +334,21 @@ def _write_xlsx(path: Path, db, dataset: Dataset, df, mapping: dict[str, Any]) -
     else:
         ws.append(["Status", "unavailable"])
         ws.append(["Reason", acc.get("reason", "")])
+
+    risk_models, risk_records = _risk_evidence(db, dataset.id)
+    ws = wb.create_sheet("Traffic risk")
+    ws.append(["Model", "Algorithm", "Accuracy", "Precision", "Recall", "F1", "Train samples", "Test samples", "Training source", "Last training date"])
+    for c in ws[1]:
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), header_fill
+    for model in risk_models:
+        metrics = json.loads(model.metrics_json or "{}")
+        ws.append([model.model_name, model.algorithm, metrics.get("accuracy"), metrics.get("precision"), metrics.get("recall"), metrics.get("f1"), model.train_samples, model.test_samples, model.training_source, model.created_at.isoformat() if model.created_at else ""])
+    ws.append([])
+    ws.append(["Latest prediction road", "Predicted congestion", "Predicted risk", "Risk score", "Observed volume", "Observed congestion", "Volume alert", "Abnormal traffic"])
+    for c in ws[ws.max_row]:
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), header_fill
+    for record in risk_records:
+        ws.append([record.road_name, record.predicted_congestion, record.predicted_risk, record.road_risk_score, record.actual_volume, record.actual_congestion, record.volume_alert, record.abnormal_traffic])
 
     wb.save(path)
 
