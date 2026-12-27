@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: trafficsense-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: OSM_NOMINATIM_URL
+        value: https://nominatim.openstreetmap.org
+      - key: OSRM_BASE_URL
+        value: https://router.project-osrm.org
+      - key: OSM_USER_AGENT
+        value: TrafficSense-AI/1.0 (https://github.com/ajayvasudevancbe-Datascience/TrafficSense-AI)
+      - key: GEMINI_API_KEY
+        sync: false
