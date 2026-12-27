@@ -11,7 +11,9 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
-    google_maps_api_key: str = ""
+    osm_nominatim_url: str = "https://nominatim.openstreetmap.org"
+    osrm_base_url: str = "https://router.project-osrm.org"
+    osm_user_agent: str = "TrafficSense-AI/1.0 (set OSM_USER_AGENT with maintainer contact)"
     gemini_api_key_2: str = ""
     gemini_api_key_3: str = ""
     gemini_keys_independent_quotas: bool = False

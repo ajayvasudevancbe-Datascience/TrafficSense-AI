@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from app.models import Dataset
 from app.schemas import MappingUpdate
 from app.services import dataset_service as ds
 from app.services import history_service
+from app.services.map_service import map_view_summary
 from app.services.activity_service import record_activity
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
@@ -62,6 +64,12 @@ def preview_dataset(dataset_id: int, db: Session = Depends(get_db)):
     return ds.preview(df)
 
 
+@router.get("/{dataset_id}/map")
+def dataset_map_view(dataset_id: int, db: Session = Depends(get_db)):
+    _, df, _ = load_dataset_or_400(db, dataset_id)
+    return map_view_summary(df)
+
+
 @router.patch("/{dataset_id}/mapping")
 def update_mapping(dataset_id: int, body: MappingUpdate, db: Session = Depends(get_db)):
     row = db.get(Dataset, dataset_id)
@@ -83,6 +91,25 @@ def update_mapping(dataset_id: int, body: MappingUpdate, db: Session = Depends(g
     profile = ds.build_profile(stored, current)
     row.mapping_json = json.dumps(current)
     row.profile_json = json.dumps(profile)
+    db.commit()
+    db.refresh(row)
+    return {"dataset": ds.dataset_to_dict(row)}
+
+
+@router.post("/{dataset_id}/mapping/auto")
+def auto_map_dataset(dataset_id: int, db: Session = Depends(get_db)):
+    row = db.get(Dataset, dataset_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail={"code": "dataset_not_found", "message": f"Dataset {dataset_id} was not found."})
+    try:
+        frame = ds.normalize_columns(ds.read_dataframe(row.original_filename or "data.csv", Path(row.stored_path).read_bytes()))
+        ds.validate_dataframe(frame)
+    except (OSError, ds.DatasetError) as exc:
+        raise HTTPException(status_code=400, detail={"code": "mapping_failed", "message": str(exc)}) from exc
+    mapping = ds.detect_roles(frame)["suggested"]
+    row.mapping_json = json.dumps(mapping)
+    row.profile_json = json.dumps(ds.build_profile(frame, mapping))
+    record_activity(db, row.id, "analysis", "Column mapping detected", "Automatically mapped columns based on this dataset")
     db.commit()
     db.refresh(row)
     return {"dataset": ds.dataset_to_dict(row)}

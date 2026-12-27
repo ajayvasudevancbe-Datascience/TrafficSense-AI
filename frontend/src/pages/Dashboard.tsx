@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 import { api, errorText, fmt, pct } from '../lib/api'
+import { subscribeDashboardRefresh } from '../lib/dashboardRefresh'
 import { axisProps, bandColor, gridStroke, tooltipStyle } from '../lib/chart'
 import { useDataset } from '../lib/dataset'
 import { Badge, Card, EmptyState, ErrorBox, KpiCard, Loading, PageHeader, Table } from '../components/ui'
@@ -16,25 +19,53 @@ export default function Dashboard() {
   const [explanation, setExplanation] = useState('')
   const [asking, setAsking] = useState(false)
   const explanationRequest = useRef(0)
+  const dashboardRequest = useRef(0)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
-  const load = useCallback(() => {
+  const load = useCallback((silent = false) => {
     if (!currentId) {
       setData(null)
       setLoading(false)
       return
     }
-    setLoading(true)
-    setData(null)
-    setError('')
+    const requestId = ++dashboardRequest.current
+    if (!silent) {
+      setLoading(true)
+      setData(null)
+      setError('')
+    }
     api
       .get(`/api/dashboard/${currentId}?period=${period}`)
-      .then(setData)
-      .catch((e) => setError(errorText(e)))
-      .finally(() => setLoading(false))
+      .then((result) => {
+        if (requestId !== dashboardRequest.current) return
+        setData(result)
+        setLastUpdated(new Date())
+        setError('')
+      })
+      .catch((e) => {
+        if (requestId === dashboardRequest.current && !silent) setError(errorText(e))
+      })
+      .finally(() => {
+        if (requestId === dashboardRequest.current && !silent) setLoading(false)
+      })
   }, [currentId, period])
 
   useEffect(() => {
     load()
+    const timer = window.setInterval(() => load(true), 30_000)
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') load(true)
+    }
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    const unsubscribeRefresh = subscribeDashboardRefresh(() => load(true))
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+      unsubscribeRefresh()
+      dashboardRequest.current += 1
+    }
   }, [load])
 
   useEffect(() => {
@@ -79,7 +110,7 @@ export default function Dashboard() {
       <PageHeader
         title="Smart city dashboard"
         subtitle={`Every value below is computed from the loaded dataset: ${data.dataset.name}.${data.dataset.is_sample ? ' This is the bundled synthetic sample data, not live traffic.' : ''}`}
-        right={data.dataset.is_sample ? <Badge tone="sample">Sample data</Badge> : <Badge tone="upload">Uploaded dataset</Badge>}
+        right={<div className="flex flex-wrap items-center justify-end gap-2"><span className="text-[11px] text-slate-500">Updated {lastUpdated?.toLocaleTimeString() || 'just now'} · auto refresh 30s</span><button className="btn-ghost py-1 text-xs" onClick={() => load()} disabled={loading}>Refresh</button>{data.dataset.is_sample ? <Badge tone="sample">Sample data</Badge> : <Badge tone="upload">Uploaded dataset</Badge>}</div>}
       />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -96,6 +127,32 @@ export default function Dashboard() {
           hint={cong ? `${pct(cong.high_share_pct)} of records in the High band` : 'not enough volume data'}
         />
       </div>
+
+      <Card className="mt-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-200">Dataset map view</h2>
+            <p className="mt-1 text-xs text-slate-400">Mapped locations from {data.dataset.name}; this view does not show live traffic.</p>
+          </div>
+          {data.map_view?.available && <Badge tone="upload">{fmt(data.map_view.coordinate_records, 0)} coordinate records</Badge>}
+        </div>
+        {data.map_view?.available && data.map_view.points?.length ? (
+          <div className="h-80 overflow-hidden rounded-lg border border-navy-600">
+            <MapContainer center={[data.map_view.center.latitude, data.map_view.center.longitude]} zoom={10} scrollWheelZoom={false} className="h-full w-full">
+              <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+              {data.map_view.points.map((point: any, index: number) => (
+                <CircleMarker key={`${point.latitude}-${point.longitude}-${index}`} center={[point.latitude, point.longitude]} radius={7} pathOptions={{ color: '#7dd3fc', fillColor: '#38bdf8', fillOpacity: 0.78, weight: 1 }}>
+                  <Popup>
+                    <strong>{point.location}</strong><br />
+                    Records at point: {fmt(point.records, 0)}<br />
+                    {point.mean_volume !== null && point.mean_volume !== undefined ? `Mean traffic volume: ${fmt(point.mean_volume)}` : 'Traffic volume unavailable'}
+                  </Popup>
+                </CircleMarker>
+              ))}
+            </MapContainer>
+          </div>
+        ) : <p className="py-6 text-sm text-slate-400">{data.map_view?.reason || 'Map points are unavailable for this dataset.'} Use Traffic Data Analysis to map latitude and longitude columns.</p>}
+      </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -216,22 +273,16 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-2 text-sm font-semibold text-slate-200">Traffic Risk Intelligence</h2>
-          <p className="mb-2 text-sm text-slate-400">{data.risk_intelligence?.prediction ? `${fmt(data.risk_intelligence.prediction.high_risk_roads, 0)} high-risk roads in the latest saved prediction.` : 'Train risk models and generate a prediction to review road risk.'}</p>
-          <Link to="/risk-intelligence" className="text-sky-300 underline">Open risk intelligence</Link>
-        </Card>
-        <Card>
-          <h2 className="mb-2 text-sm font-semibold text-slate-200">Accident risk</h2>
-          <p className="text-sm text-slate-400">
-            {data.accident_label_available
-              ? 'An observed accident label column is mapped in this dataset.'
-              : 'No observed accident label is available; model estimated road risk is reported separately.'}{' '}
-            <Link to="/accident-risk" className="text-sky-300 underline">
-              Details
-            </Link>
-          </p>
+          <h2 className="mb-3 text-sm font-semibold text-slate-200">Dashboard features report</h2>
+          <ol className="list-inside list-decimal space-y-2 text-sm text-slate-400">
+            <li>Summarizes the selected dataset and traffic record coverage.</li>
+            <li>Shows average, minimum, and maximum traffic volume.</li>
+            <li>Highlights the location with the highest average traffic.</li>
+            <li>Displays traffic volume trends by day, week, or month.</li>
+            <li>Reports congestion status, saved forecasts, and recent activity.</li>
+          </ol>
         </Card>
         <Card>
           <h2 className="mb-2 text-sm font-semibold text-slate-200">Recent history</h2>
@@ -244,12 +295,34 @@ export default function Dashboard() {
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="text-sm text-slate-400">No activity has been recorded for this dataset yet.</p>
-          )}
+          ) : <p className="text-sm text-slate-400">No activity has been recorded for this dataset yet.</p>}
         </Card>
       </div>
-
+      <Card className="mt-4">
+        <h2 className="mb-2 text-sm font-semibold text-slate-200">Accident Risk Analysis</h2>
+        {data.risk_intelligence?.actual_accidents?.status === 'observed' ? (
+          <div className="space-y-2 text-sm text-slate-400">
+            <p>Dataset evidence comes from the mapped column <span className="font-medium text-slate-200">{data.risk_intelligence.actual_accidents.label_column}</span>. It contains {fmt(data.risk_intelligence.actual_accidents.records, 0)} labeled records.</p>
+            <p>{(data.risk_intelligence.actual_accidents.distribution || []).map((item: any) => `${item.class}: ${fmt(item.records, 0)}`).join(' · ')}</p>
+            <p className="text-xs text-slate-500">{data.risk_intelligence.actual_accidents.note}</p>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-400">{data.risk_intelligence?.actual_accidents?.note || 'This dataset has no mapped accident label, so observed accident analysis is unavailable.'}</p>
+        )}
+      </Card>
+      <Card className="mt-4">
+        <h2 className="mb-2 text-sm font-semibold text-slate-200">Traffic Risk Intelligence Report</h2>
+        {data.risk_intelligence?.prediction ? (() => {
+          const risk = data.risk_intelligence.prediction
+          const bands = (risk.risk_distribution || []).map((item: any) => `${item.band}: ${fmt(item.count, 0)}`).join(' · ')
+          return <div className="space-y-2 text-sm text-slate-400">
+            <p>The latest saved prediction for <span className="font-medium text-slate-200">{data.dataset.name}</span> covers {fmt(risk.total_predictions, 0)} dataset records. Predicted road risk levels: {bands || 'unavailable'}.</p>
+            <p>It identifies {fmt(risk.high_risk_roads, 0)} high-risk roads, {fmt(risk.volume_alerts, 0)} traffic-volume alerts, and {fmt(risk.abnormal_traffic_records, 0)} abnormal records.</p>
+            <p className="text-xs text-slate-500">Prediction generated {String(risk.created_at || '').slice(0, 16).replace('T', ' ')} UTC. These are model estimates, not observed accident counts.</p>
+          </div>
+        })() : <p className="text-sm text-slate-400">{(data.risk_intelligence?.models || []).filter(Boolean).length ? 'Risk models are available, but no prediction has been saved for this dataset yet. Generate predictions to create a dataset-based report.' : 'No risk model results are available yet. Train the models and generate a prediction to report risk for this dataset.'}</p>}
+        <Link to="/risk-intelligence" className="mt-2 inline-block text-xs text-sky-300 underline">Open Traffic Risk Intelligence</Link>
+      </Card>
       <Card className="mt-4">
         <h2 className="mb-1 text-sm font-semibold text-slate-200">Ask about this dashboard</h2>
         <p className="mb-3 text-xs text-slate-400">Answers use the selected dataset's calculated values, mapped columns, saved models, and forecasts.</p>

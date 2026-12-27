@@ -7,9 +7,6 @@ from __future__ import annotations
 
 import re
 
-from app.core.config import settings
-
-
 SOURCE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("routing_api", (r"\b(route\w*|routing|distance|how far|travel time|eta|fastest|shortest|alternative|between .+ and)\b", r"தூரம்|பாதை")),
     ("ml_models", (r"\b(predict\w*|forecast\w*|future|model\w*|accuracy|precision|recall|f1|risk score|congestion risk|expected)\b", r"முன்கணிப்பு|மாதிரி")),
@@ -43,8 +40,6 @@ def plan_sources(question: str) -> dict:
     current_words = r"\b(now|right now|currently|today|live|current)\b|\u0b87\u0baa\u0bcd\u0baa\u0bcb\u0ba4\u0bc1|\u0b87\u0ba9\u0bcd\u0bb1\u0bc1|\u0ba4\u0bb1\u0bcd\u0baa\u0bcb\u0ba4\u0bc1"
     current_request = bool(re.search(current_words, text))
     unavailable = []
-    if "routing_api" in selected and not settings.google_maps_api_key.strip():
-        unavailable.append({"source": "routing_api", "reason": "Google Routes is not configured; no road distance or travel duration can be verified."})
     if "weather_csv" in selected and current_request:
         unavailable.append({"source": "live_weather_provider", "reason": "No live weather provider is configured. The available weather CSV contains historical records only."})
     if current_request and ("traffic_csv_and_sql" in selected or "accident_csv" in selected or "signal_and_road_csv" in selected):

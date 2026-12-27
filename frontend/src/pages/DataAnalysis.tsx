@@ -1,57 +1,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { CircleMarker, MapContainer, Popup, TileLayer } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 import { api, errorText, fmt, pct } from '../lib/api'
 import { axisProps, gridStroke, palette, tooltipStyle } from '../lib/chart'
 import { useDataset } from '../lib/dataset'
 import { Badge, Card, EmptyState, ErrorBox, KpiCard, Loading, PageHeader, Stat, Table } from '../components/ui'
 
-const MAP_FIELDS: { key: string; label: string; hint: string }[] = [
-  { key: 'timestamp', label: 'Timestamp column', hint: 'drives time trends and forecasting' },
-  { key: 'target', label: 'Traffic volume column (target)', hint: 'the numeric measure that is analysed and predicted' },
-  { key: 'location', label: 'Location column', hint: 'used for location analysis and the map table' },
-  { key: 'latitude', label: 'Latitude column', hint: 'needed to draw map points' },
-  { key: 'longitude', label: 'Longitude column', hint: 'needed to draw map points' },
-  { key: 'vehicle_type', label: 'Vehicle type column', hint: 'describes the vehicle category when available' },
-  { key: 'speed', label: 'Speed column', hint: 'numeric vehicle speed when available' },
-  { key: 'congestion_level', label: 'Congestion level column', hint: 'an existing category from the source data' },
-  { key: 'accident_label', label: 'Accident label column', hint: 'only if the dataset has real crash labels' },
-]
-
 export default function DataAnalysis() {
-  const { currentId, current, refresh } = useDataset()
+  const { currentId, refresh, setCurrentId } = useDataset()
   const [dataset, setDataset] = useState<any>(null)
   const [eda, setEda] = useState<any>(null)
+  const [mapView, setMapView] = useState<any>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [uploadMsg, setUploadMsg] = useState('')
   const [uploadError, setUploadError] = useState('')
-  const [mappingDraft, setMappingDraft] = useState<Record<string, string | null>>({})
-  const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(() => {
     if (!currentId) {
       setDataset(null)
       setEda(null)
+      setMapView(null)
       return
     }
     setLoading(true)
     setError('')
-    Promise.all([api.get(`/api/datasets/${currentId}`), api.get(`/api/eda/${currentId}`)])
-      .then(([d, e]) => {
+    Promise.all([api.get(`/api/datasets/${currentId}`), api.get(`/api/eda/${currentId}`), api.get(`/api/datasets/${currentId}/map`)])
+      .then(([d, e, map]) => {
         setDataset({ ...d.dataset, preview: d.preview, validation: d.validation })
         setEda(e)
-        setMappingDraft({
-          timestamp: d.dataset.mapping.timestamp ?? null,
-          target: d.dataset.mapping.target ?? null,
-          location: d.dataset.mapping.location ?? null,
-          latitude: d.dataset.mapping.latitude ?? null,
-          longitude: d.dataset.mapping.longitude ?? null,
-          vehicle_type: d.dataset.mapping.vehicle_type ?? null,
-          speed: d.dataset.mapping.speed ?? null,
-          congestion_level: d.dataset.mapping.congestion_level ?? null,
-          accident_label: d.dataset.mapping.accident_label ?? null,
-        })
+        setMapView(map)
       })
       .catch((e) => setError(errorText(e)))
       .finally(() => setLoading(false))
@@ -69,8 +49,9 @@ export default function DataAnalysis() {
     setUploadMsg('')
     try {
       const res = await api.upload('/api/datasets/upload', file)
-      setUploadMsg(`Uploaded ${res.dataset.name} — ${res.dataset.rows.toLocaleString()} rows detected.`)
+      setUploadMsg(`Uploaded ${res.dataset.name} â€” ${res.dataset.rows.toLocaleString()} rows detected.`)
       await refresh()
+      setCurrentId(res.dataset.id)
     } catch (e) {
       setUploadError(errorText(e))
     } finally {
@@ -80,26 +61,12 @@ export default function DataAnalysis() {
 
   const loadSample = async () => {
     try {
-      await api.post('/api/datasets/sample')
+      const res = await api.post('/api/datasets/sample')
       setUploadMsg('Sample dataset loaded (synthetic sample data, not live traffic).')
       await refresh()
+      setCurrentId(res.dataset.id)
     } catch (e) {
       setUploadError(errorText(e))
-    }
-  }
-
-  const saveMapping = async () => {
-    if (!currentId) return
-    setSaving(true)
-    setError('')
-    try {
-      await api.patch(`/api/datasets/${currentId}/mapping`, mappingDraft)
-      await refresh()
-      load()
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -109,7 +76,7 @@ export default function DataAnalysis() {
     <div>
       <PageHeader
         title="Traffic data analysis"
-        subtitle="Upload a CSV, Excel or JSON dataset, check how columns map, preview the rows and read the automated EDA report. Everything below is computed on the dataset you choose."
+        subtitle="Upload a CSV, Excel or JSON dataset. Traffic columns are detected automatically, then the app previews the data and builds an EDA report."
       />
 
       <Card className="mb-4">
@@ -121,7 +88,7 @@ export default function DataAnalysis() {
           <button className="btn-ghost" onClick={loadSample}>
             Load bundled sample dataset
           </button>
-          <span className="text-xs text-slate-400">Columns are detected automatically and you can correct the mapping below.</span>
+          <span className="text-xs text-slate-400">Traffic columns are detected automatically from each dataset.</span>
         </div>
         {uploadMsg && <div className="mt-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{uploadMsg}</div>}
         {uploadError && <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">{uploadError}</div>}
@@ -132,16 +99,16 @@ export default function DataAnalysis() {
           Upload a CSV, Excel or JSON traffic dataset above, or load the bundled sample dataset to try the app.
         </EmptyState>
       )}
-      {loading && <Loading text="Loading dataset…" />}
+      {loading && <Loading text="Loading datasetâ€¦" />}
       {error && <ErrorBox message={error} onRetry={load} />}
 
       {dataset && !loading && (
         <>
-          <div className="mb-4 grid gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
+          <div className="mb-4">
+            <Card>
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-semibold text-slate-200">{dataset.name}</h2>
-                {dataset.source === 'sample' ? <Badge tone="sample">Sample data — synthetic</Badge> : <Badge tone="upload">Uploaded</Badge>}
+                {dataset.source === 'sample' ? <Badge tone="sample">Sample data â€” synthetic</Badge> : <Badge tone="upload">Uploaded</Badge>}
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <Stat label="Rows" value={fmt(dataset.rows, 0)} />
@@ -150,41 +117,36 @@ export default function DataAnalysis() {
                 <Stat label="Missing cells" value={fmt(Object.values(dataset.profile?.missing || {}).reduce((a: number, m: any) => a + (m.count || 0), 0), 0)} />
               </div>
               <div className="mt-3 text-xs text-slate-400">
-                Uploaded: {String(dataset.uploaded_at || '').slice(0, 19).replace('T', ' ')} UTC · columns: {columns.join(', ')}
+                Uploaded: {String(dataset.uploaded_at || '').slice(0, 19).replace('T', ' ')} UTC Â· columns: {columns.join(', ')}
               </div>
-            </Card>
-
-            <Card>
-              <h2 className="mb-2 text-sm font-semibold text-slate-200">Column mapping</h2>
-              <p className="mb-3 text-xs text-slate-400">Detected automatically — change a select and save if a column was misread.</p>
-              <div className="space-y-2">
-                {MAP_FIELDS.map((f) => (
-                  <div key={f.key}>
-                    <label className="label" htmlFor={`map-${f.key}`}>
-                      {f.label}
-                    </label>
-                    <select
-                      id={`map-${f.key}`}
-                      className="input mt-0.5"
-                      value={mappingDraft[f.key] ?? ''}
-                      onChange={(e) => setMappingDraft((m) => ({ ...m, [f.key]: e.target.value || null }))}
-                    >
-                      <option value="">(none)</option>
-                      {columns.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="mt-0.5 text-[11px] text-slate-500">{f.hint}</div>
-                  </div>
-                ))}
-              </div>
-              <button className="btn-primary mt-3 w-full" onClick={saveMapping} disabled={saving}>
-                {saving ? 'Saving…' : 'Save mapping'}
-              </button>
             </Card>
           </div>
+
+          <Card className="mb-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-200">Dataset location map</h2>
+                <p className="mt-1 text-xs text-slate-400">Locations plotted from this dataset’s coordinates. Map tiles are provided by OpenStreetMap.</p>
+              </div>
+              {mapView?.available && <Badge tone="upload">{fmt(mapView.coordinate_records, 0)} coordinate records</Badge>}
+            </div>
+            {mapView?.available && mapView.points?.length ? (
+              <div className="h-80 overflow-hidden rounded-lg border border-navy-600">
+                <MapContainer center={[mapView.center.latitude, mapView.center.longitude]} zoom={10} scrollWheelZoom className="h-full w-full">
+                  <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                  {mapView.points.map((point: any, index: number) => (
+                    <CircleMarker key={`${point.latitude}-${point.longitude}-${index}`} center={[point.latitude, point.longitude]} radius={7} pathOptions={{ color: '#7dd3fc', fillColor: '#38bdf8', fillOpacity: 0.78, weight: 1 }}>
+                      <Popup>
+                        <strong>{point.location}</strong><br />
+                        Records at point: {fmt(point.records, 0)}<br />
+                        {point.mean_volume !== null && point.mean_volume !== undefined ? `Mean traffic volume: ${fmt(point.mean_volume)}` : 'Traffic volume unavailable'}
+                      </Popup>
+                    </CircleMarker>
+                  ))}
+                </MapContainer>
+              </div>
+            ) : <p className="py-6 text-sm text-slate-400">{mapView?.reason || 'Map locations are unavailable for this dataset.'} Automatic map display uses detected latitude and longitude columns.</p>}
+          </Card>
 
           <Card className="mb-4">
             <h2 className="mb-2 text-sm font-semibold text-slate-200">Dataset preview (first rows)</h2>
@@ -220,7 +182,7 @@ function PreviewRows({ rows, columns }: { rows: any[]; columns: string[] }) {
         <tr key={i}>
           {columns.map((c) => (
             <td key={c} className="td whitespace-nowrap py-1.5 text-xs">
-              {r[c] === null || r[c] === undefined ? <span className="text-slate-600">—</span> : String(r[c]).slice(0, 40)}
+              {r[c] === null || r[c] === undefined ? <span className="text-slate-600">â€”</span> : String(r[c]).slice(0, 40)}
             </td>
           ))}
         </tr>
@@ -299,7 +261,7 @@ function EdaReport({ eda }: { eda: any }) {
               ))}
             </Table>
           ) : (
-            <p className="text-sm text-slate-400">Fewer than two numeric columns — no correlation to compute.</p>
+            <p className="text-sm text-slate-400">Fewer than two numeric columns â€” no correlation to compute.</p>
           )}
           <div className="mt-3">
             <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-400">Descriptive statistics</h3>

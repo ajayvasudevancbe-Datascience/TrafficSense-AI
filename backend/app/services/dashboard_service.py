@@ -18,6 +18,7 @@ from app.models import (
 from app.services.congestion_service import classify_volume, compute_thresholds
 from app.api.risk import risk_summary
 from app.services.settings_service import get_thresholds
+from app.services.map_service import map_view_summary
 from app.utils.jsonable import jsonable
 
 
@@ -60,6 +61,8 @@ def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any], period:
         }
     out["summary"] = jsonable(summary)
 
+    out["map_view"] = map_view_summary(df)
+
     trend: list[dict[str, Any]] = []
     timestamp_available = "timestamp" in df.columns and pd.api.types.is_datetime64_any_dtype(df["timestamp"])
     trend_message = None
@@ -96,9 +99,11 @@ def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any], period:
         )
     out["models"] = best_models
 
+    # The active model is the newest best run with a saved artifact. A later
+    # comparison row can be a losing model and must not replace it as active.
     latest_model = (
         db.query(ModelRun)
-        .filter(ModelRun.dataset_id == dataset.id, ModelRun.is_baseline == False)  # noqa: E712
+        .filter(ModelRun.dataset_id == dataset.id, ModelRun.is_baseline == False, ModelRun.is_best == True, ModelRun.artifact_path != "")  # noqa: E712
         .order_by(ModelRun.id.desc())
         .first()
     )
@@ -109,10 +114,18 @@ def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any], period:
             .order_by(ModelRun.id.desc())
             .first()
         )
-        batch_query = db.query(ModelRun).filter(ModelRun.dataset_id == dataset.id, ModelRun.horizon == latest_model.horizon, ModelRun.id <= latest_model.id)
+        next_baseline = (
+            db.query(ModelRun)
+            .filter(ModelRun.dataset_id == dataset.id, ModelRun.horizon == latest_model.horizon, ModelRun.is_baseline == True, ModelRun.id > latest_model.id)  # noqa: E712
+            .order_by(ModelRun.id.asc())
+            .first()
+        )
+        batch_query = db.query(ModelRun).filter(ModelRun.dataset_id == dataset.id, ModelRun.horizon == latest_model.horizon)
         if baseline_run:
             batch_query = batch_query.filter(ModelRun.id >= baseline_run.id)
-        batch = batch_query.order_by(ModelRun.id.asc()).all()[-5:]
+        if next_baseline:
+            batch_query = batch_query.filter(ModelRun.id < next_baseline.id)
+        batch = batch_query.order_by(ModelRun.id.asc()).all()
         out["latest_model"] = {
             "dataset_name": dataset.name,
             "horizon": latest_model.horizon,

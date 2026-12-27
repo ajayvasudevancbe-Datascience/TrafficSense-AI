@@ -20,6 +20,7 @@ from app.services.gemini_service import GeminiError
 from app.services.provider_manager import provider_manager
 from app.services.document_service import DocumentError, extract_text, retrieve_relevant_text
 from app.services.route_service import RouteProviderError, compute_route
+from app.services.map_service import map_view_summary
 from app.services.chat_source_router import plan_sources
 from app.utils.jsonable import jsonable
 
@@ -28,6 +29,7 @@ router = APIRouter(prefix="/api", tags=["ai"])
 
 def _route_pair(text: str) -> tuple[str, str] | None:
     """Extract explicit origin/destination phrasing without guessing a missing place."""
+    # Handle explicit route and distance questions, including "distance from A to B".
     match = re.search(r"\bfrom\s+(.+?)\s+to\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
     if not match:
         match = re.search(r"\breach\s+(.+?)\s+from\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
@@ -39,6 +41,8 @@ def _route_pair(text: str) -> tuple[str, str] | None:
             match = _ReverseMatch(match)
     if not match:
         match = re.search(r"\b(?:distance\s+)?between\s+(.+?)\s+and\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
+    if not match:
+        match = re.search(r"\bdistance\s+(?:from\s+)?(.+?)\s+to\s+(.+?)(?:[?.!,;]|$)", text, re.IGNORECASE)
     if not match:
         return None
     origin, destination = (part.strip(" \t\n\r\"'") for part in match.groups())
@@ -128,6 +132,7 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         evidence = {"traffic_knowledge": knowledge_evidence(body.message)}
     evidence["source_selection"] = plan_sources(body.message)
     route_info = None
+    map_info = None
     route_pair = _route_pair(body.message)
     if route_pair is None and re.search(r"\b(traffic|alternative|fastest|shortest|route|eta|travel time|other|another|that|same|compare|instead|what about)\b", body.message, re.IGNORECASE):
         candidates = reversed(history)
@@ -137,8 +142,16 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         try:
             route_info = compute_route(*route_pair, mode=mode)
         except RouteProviderError:
-            route_info = {"status": "unavailable", "reason": "The configured routing provider is temporarily unavailable.", "provider": "Google Routes"}
+            route_info = {"status": "unavailable", "reason": "OpenStreetMap place lookup or the free OSRM route service is temporarily unavailable. Try again later or add a city and country.", "provider": "OSRM + OpenStreetMap"}
         evidence = {**(evidence or {}), "route_lookup": route_info}
+    if re.search(r"\b(map|mapping|location map|map view|show locations|plot locations)\b", body.message, re.IGNORECASE):
+        map_info = map_view_summary(df) if df is not None else {
+            "available": False,
+            "reason": "Load a dataset with mapped latitude and longitude columns to show dataset locations on a map.",
+            "coordinate_records": 0,
+            "points": [],
+        }
+        evidence = {**(evidence or {}), "dataset_map": map_info}
     try:
         answer = gemini_service.answer_question(body.message, evidence, history, image=image, document_context=document_context)
         if evidence:
@@ -157,7 +170,7 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         db.add(ChatMessage(session_id=session.id, role="user", content=body.message))
         db.add(ChatMessage(session_id=session.id, role="assistant", content=answer))
         db.commit()
-    return {"session_id": session.id if session else None, "answer": answer, "route_info": route_info}
+    return {"session_id": session.id if session else None, "answer": answer, "route_info": route_info, "map_info": map_info}
 
 
 @router.get("/chat/sessions/{dataset_id}")

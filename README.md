@@ -96,6 +96,24 @@ npm install
 npm run dev                        # http://localhost:5173, /api proxied to 127.0.0.1:8000
 ```
 
+### Free OSM/OSRM route service
+
+Chatbot driving routes use Nominatim to resolve places and OSRM to calculate routes. No provider key, credit card, or billing account is needed. For a route prompt, include both places and their country when names may be ambiguous, for example: `Find a driving route from Coimbatore, India to Chennai, India.` The chatbot displays estimated road distance, driving time, route geometry, and turn instructions. These are not live-traffic estimates.
+
+The app calls public Nominatim only after a submitted user question, caches geocoding answers, and serializes uncached queries to at most one request per second. It does not use autocomplete. Set `OSM_USER_AGENT` to an app name and a maintainer contact before public deployment. Public OSRM is a best-effort demo endpoint for reasonable, non-commercial use; for higher load or commercial service, set `OSRM_BASE_URL` to an OSRM instance you operate. Set `OSM_NOMINATIM_URL` similarly if you operate a Nominatim instance. Public OSM raster tiles also have limited best-effort capacity: keep visible attribution, honor tile caching, avoid bulk downloads, and use a tile service you operate for higher traffic.
+
+The backend Python route implementation is in `backend/app/services/route_service.py`. A standalone Streamlit version is included as `examples/streamlit_osm_route.py`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-streamlit.txt
+$env:OSM_USER_AGENT = "TrafficSense-Streamlit/1.0 (maintainer@example.org)"
+streamlit run examples/streamlit_osm_route.py
+```
+
+The Streamlit example uses a submitted form (no autocomplete), caches place results, shows a Folium map and red route line, and lists OSRM driving steps. OpenStreetMap data is ODbL and requires attribution; standard OSM tiles also require policy-compliant caching.
+
 ### Prepare risk datasets and train classifiers
 
 The seven prepared CSVs are checked in for reproducibility. Recreate them with:
@@ -140,7 +158,7 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 
 ### Optional route lookup
 
-To enable natural-language route distance and travel-time lookups, set `GOOGLE_MAPS_API_KEY` in `backend/.env` and enable Google Routes API for that Google Cloud project. Restrict the key to the Routes API, configure billing/quota limits, and keep the key on the backend. Route results include the provider and retrieval time. The application does not render a traffic map. Current traffic incidents, closures, weather and transit schedules are not inferred from a route estimate and need their own verified provider integrations.
+The chatbot uses OpenStreetMap tiles, Nominatim for user-submitted place lookup, and OSRM for worldwide driving routes. It needs no API key, credit card, or billing account. Route cards include road distance, estimated duration, turn-by-turn directions, and an interactive Leaflet route map; estimates are based on OSM road data and are not live traffic. Public Nominatim is limited to one request per second, requires a descriptive `OSM_USER_AGENT`, and must not be used for autocomplete; the app caches results and geocodes only after a user submits a question. The public OSRM demo server is best-effort and intended for reasonable, non-commercial use. For heavier or commercial deployments, run your own Nominatim/OSRM instances or use another provider you operate. Keep visible OpenStreetMap attribution and follow the ODbL. Configure endpoints with `OSM_NOMINATIM_URL` and `OSRM_BASE_URL` in `backend/.env`.
 - The agent is a LangGraph tool loop over six Python tools — `analyze_dataset`, `predict_traffic`, `classify_congestion`, `evaluate_models`, `analyze_location`, `generate_report`. All numbers come from Python; a numeric check rejects an answer that cites a number absent from tool output and asks the model to redo it once.
 - Without a key or another configured provider, the analytics application still runs and the assistant reports that AI is not configured.
 

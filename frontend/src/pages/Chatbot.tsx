@@ -1,23 +1,124 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 import { api, ApiError, errorText } from '../lib/api'
 import { useDataset } from '../lib/dataset'
 import { Badge, Card, PageHeader } from '../components/ui'
 
 const SUGGESTIONS = [
-  'What features are available in TrafficSense?',
-  'How do I upload a dataset and map its columns?',
-  'How does TrafficSense calculate congestion?',
-  'What can I include in a traffic report?',
-  'How can I use an image to review a traffic scene?',
+  'How does traffic congestion form, and how can cities reduce it?',
+  'Explain common traffic signs and road markings.',
+  'What are practical road safety steps near a school zone?',
+  'How do traffic signals coordinate at a busy junction?',
+  'How can AI forecast traffic, and what data does it need?',
+  'How do I check road distance between two places?',
 ]
 
-type RouteInfo = { status: string; provider?: string | null; origin?: string; destination?: string; travel_mode?: string; traffic_aware?: boolean; retrieved_at?: string; reason?: string; routes?: Array<{ index: number; description: string; distance_meters?: number; duration?: string; static_duration?: string }> }
-type Msg = { role: 'user' | 'assistant'; content: string; route?: RouteInfo }
+type RouteInfo = { status: string; provider?: string | null; origin?: string; destination?: string; travel_mode?: string; traffic_aware?: boolean; retrieved_at?: string; reason?: string; notice?: string; routes?: Array<{ index: number; description: string; distance_meters?: number; distance_km?: number; duration?: string; static_duration?: string; encoded_polyline?: string; directions?: Array<{ instruction: string; distance_km: number; duration_minutes: number }> }> }
+type MapInfo = { available: boolean; reason?: string; coordinate_records?: number; center?: { latitude: number; longitude: number }; points?: Array<{ latitude: number; longitude: number; location: string; records: number; mean_volume?: number | null }> }
+type Msg = { role: 'user' | 'assistant'; content: string; route?: RouteInfo; map?: MapInfo }
 
 function durationMinutes(value?: string) {
   const seconds = Number.parseInt(value || '', 10)
   return Number.isFinite(seconds) ? `${Math.round(seconds / 60)} min` : 'Unavailable'
+}
+
+function decodePolyline(encoded = ''): [number, number][] {
+  const points: [number, number][] = []
+  let index = 0
+  let latitude = 0
+  let longitude = 0
+  while (index < encoded.length) {
+    const values: number[] = []
+    for (let coordinate = 0; coordinate < 2; coordinate++) {
+      let result = 0
+      let shift = 0
+      let byte: number
+      do {
+        if (index >= encoded.length) return points
+        byte = encoded.charCodeAt(index++) - 63
+        result |= (byte & 0x1f) << shift
+        shift += 5
+      } while (byte >= 0x20)
+      values.push((result & 1) ? ~(result >> 1) : result >> 1)
+    }
+    latitude += values[0]
+    longitude += values[1]
+    points.push([latitude / 1e5, longitude / 1e5])
+  }
+  return points
+}
+
+function FitRouteBounds({ positions }: { positions: [number, number][] }) {
+  const map = useMap()
+  const signature = positions.map(([lat, lon]) => `${lat},${lon}`).join('|')
+  useEffect(() => {
+    if (positions.length > 1) map.fitBounds(positions, { padding: [20, 20] })
+  }, [map, signature])
+  return null
+}
+
+function RouteMap({ routes }: { routes: NonNullable<RouteInfo['routes']> }) {
+  const shapes = routes.map((route) => ({ route, positions: decodePolyline(route.encoded_polyline) })).filter((shape) => shape.positions.length > 0)
+  const allPositions = shapes.flatMap((shape) => shape.positions)
+  if (!allPositions.length) return <p className="mt-2 text-xs text-slate-400">Route shape is unavailable from the routing provider.</p>
+  const colors = ['#ef4444', '#fbbf24', '#a78bfa']
+  const start = allPositions[0]
+  const end = allPositions[allPositions.length - 1]
+  const osmDirections = `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${start[0]},${start[1]}%3B${end[0]},${end[1]}`
+  return <>
+    <div className="mt-3 h-64 overflow-hidden rounded-lg border border-navy-600">
+      <MapContainer center={start} zoom={12} scrollWheelZoom={false} className="h-full w-full">
+        <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        {shapes.map(({ route, positions }, index) => <Polyline key={route.index} positions={positions} pathOptions={{ color: colors[index % colors.length], weight: index === 0 ? 5 : 3, opacity: 0.9 }}>
+          <Popup><strong>{route.description}</strong><br />Road distance: {typeof route.distance_km === 'number' ? `${route.distance_km.toFixed(2)} km` : typeof route.distance_meters === 'number' ? `${(route.distance_meters / 1000).toFixed(2)} km` : 'Unavailable'}<br />Estimated travel time: {durationMinutes(route.duration)}</Popup>
+        </Polyline>)}
+        <CircleMarker center={start} radius={6} pathOptions={{ color: '#34d399', fillColor: '#34d399', fillOpacity: 1 }}><Popup>Route start</Popup></CircleMarker>
+        <CircleMarker center={end} radius={6} pathOptions={{ color: '#fb7185', fillColor: '#fb7185', fillOpacity: 1 }}><Popup>Route destination</Popup></CircleMarker>
+        <FitRouteBounds positions={allPositions} />
+      </MapContainer>
+    </div>
+    <a className="mt-1 inline-block text-xs text-sky-300 underline" target="_blank" rel="noreferrer" href={osmDirections}>Open route in OpenStreetMap</a>
+  </>
+}
+
+function DatasetMap({ info }: { info: MapInfo }) {
+  if (!info.available || !info.center || !info.points?.length) {
+    return <div className="mt-2 rounded-lg border border-navy-600 bg-navy-900/70 p-3 text-xs text-slate-300">Dataset map: {info.reason || 'No mapped coordinates are available.'}</div>
+  }
+  return <div className="mt-2 rounded-lg border border-navy-600 bg-navy-900/70 p-3">
+    <div className="mb-2 text-xs font-medium text-sky-200">Dataset location map Â· {info.coordinate_records?.toLocaleString()} coordinate records</div>
+    <div className="h-64 overflow-hidden rounded-lg">
+      <MapContainer center={[info.center.latitude, info.center.longitude]} zoom={10} scrollWheelZoom={false} className="h-full w-full">
+        <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        {info.points.map((point, index) => <CircleMarker key={`${point.latitude}-${point.longitude}-${index}`} center={[point.latitude, point.longitude]} radius={7} pathOptions={{ color: '#7dd3fc', fillColor: '#38bdf8', fillOpacity: 0.8 }}><Popup><strong>{point.location}</strong><br />Records: {point.records}<br />Mean traffic volume: {point.mean_volume ?? 'Unavailable'}</Popup></CircleMarker>)}
+      </MapContainer>
+    </div>
+  </div>
+}
+
+function formatAnswer(text: string) {
+  const inline = (value: string) => value.split(/(\*\*.*?\*\*)/g).map((part, index) =>
+    part.startsWith('**') && part.endsWith('**')
+      ? <strong className="font-semibold text-slate-100" key={index}>{part.slice(2, -2)}</strong>
+      : part,
+  )
+
+  return <div className="space-y-1.5">{text.split('\n').map((line, index) => {
+    const heading = line.match(/^#{1,3}\s+(.+)$/)
+    const bullet = line.match(/^\s*[-*]\s+(.+)$/)
+    const numbered = line.match(/^\s*(\d+[.)])\s+(.+)$/)
+    if (heading) return <h3 className="pt-1 font-semibold text-sky-200" key={index}>{inline(heading[1])}</h3>
+    if (bullet) return <p className="pl-3 text-slate-200 before:mr-2 before:text-sky-300 before:content-['â€¢']" key={index}>{inline(bullet[1])}</p>
+    if (numbered) return <p className="pl-3 text-slate-200" key={index}><span className="mr-2 text-sky-300">{numbered[1]}</span>{inline(numbered[2])}</p>
+    return line.trim() ? <p key={index}>{inline(line)}</p> : <div className="h-1" key={index} />
+  })}</div>
+}
+
+function shortMapAnswer(text: string) {
+  const protectedDecimals = text.replace(/(\d)\.(\d)/g, '$1<decimal>$2')
+  return protectedDecimals.split(/(?<=[.!?])\s+/).slice(0, 3).join(' ').replace(/<decimal>/g, '.')
 }
 
 function fileAsBase64(file: File): Promise<string> {
@@ -106,7 +207,7 @@ export default function Chatbot() {
         history: messages.slice(-8).map(({ role, content }) => ({ role, content })),
       })
       setSessionId(result.session_id)
-      setMessages((items) => [...items, { role: 'assistant', content: result.answer, route: result.route_info }])
+      setMessages((items) => [...items, { role: 'assistant', content: result.answer, route: result.route_info, map: result.map_info }])
       setImage(null)
       setDocument(null)
       if (imageFileRef.current) imageFileRef.current.value = ''
@@ -129,7 +230,7 @@ export default function Chatbot() {
     try {
       const result = await api.upload('/api/datasets/upload', file)
       await refresh()
-      setUploadMessage(`Loaded ${result.dataset.name} · ${result.dataset.rows.toLocaleString()} rows`)
+      setUploadMessage(`Loaded ${result.dataset.name} Â· ${result.dataset.rows.toLocaleString()} rows`)
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -195,18 +296,18 @@ export default function Chatbot() {
     <div>
       <PageHeader
         title="AI chatbot"
-        subtitle={current ? `Ask traffic and road questions with or without ${current.name}. Route lookups ${routeProvider ? 'use Google Routes' : 'need an optional route provider key'}.` : `Ask traffic and road questions without uploading data. Route lookups ${routeProvider ? 'use Google Routes' : 'need an optional route provider key'}.`}
-        right={configured === false ? <Badge tone="Medium">AI provider not configured</Badge> : configured ? <Badge tone="Low">{provider || 'AI'} ready · {model}</Badge> : undefined}
+        subtitle={current ? `Ask traffic and road questions with or without ${current.name}. Route lookups ${routeProvider ? 'use free OpenStreetMap and OSRM' : 'are unavailable right now'}.` : `Ask traffic and road questions without uploading data. Route lookups ${routeProvider ? 'use free OpenStreetMap and OSRM' : 'are unavailable right now'}.`}
+        right={configured === false ? <Badge tone="Medium">AI provider not configured</Badge> : configured ? <Badge tone="Low">{provider || 'AI'} ready Â· {model}</Badge> : undefined}
       />
 
       {configured === false && <Card className="mb-4 border-signal-400/40"><p className="text-sm text-slate-200">AI replies need Gemini configured on the backend.</p><p className="mt-1 text-sm text-slate-400">Set <code className="text-sky-200">GEMINI_API_KEY</code> in <code className="text-sky-200">backend/.env</code>, then restart the backend. Dataset upload and browsing remain available.</p></Card>}
 
       <Card className="mb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0"><div className="text-sm font-medium text-slate-100">Chat context</div><div className="mt-1 truncate text-xs text-slate-400">{current ? `${current.name} · ${current.rows.toLocaleString()} rows` : 'No dataset loaded · general chat is ready'}</div></div>
+          <div className="min-w-0"><div className="text-sm font-medium text-slate-100">Chat context</div><div className="mt-1 truncate text-xs text-slate-400">{current ? `${current.name} Â· ${current.rows.toLocaleString()} rows` : 'No dataset loaded Â· general chat is ready'}</div></div>
           <div className="flex flex-wrap gap-2">
             <input ref={datasetFileRef} type="file" accept=".csv,.xlsx,.xls,.json" className="hidden" onChange={(e) => uploadDataset(e.target.files?.[0])} />
-            <button className="btn-ghost" onClick={() => datasetFileRef.current?.click()} disabled={uploading}>{uploading ? 'Loading…' : 'Load dataset'}</button>
+            <button className="btn-ghost" onClick={() => datasetFileRef.current?.click()} disabled={uploading}>{uploading ? 'Loadingâ€¦' : 'Load dataset'}</button>
             <button className="btn-ghost" onClick={newChat}>New chat</button>
             {(messages.length > 0 || sessionId) && <button className="btn-ghost" onClick={clearConversation}>Clear conversation</button>}
             <Link to="/data" className="btn-ghost">Manage dataset</Link>
@@ -218,19 +319,22 @@ export default function Chatbot() {
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className="lg:col-span-3">
           <div className="mb-3 flex min-h-[320px] max-h-[60vh] flex-col gap-3 overflow-y-auto">
-            {messages.length === 0 && <div className="text-sm text-slate-400">Ask any question related to TrafficSense: features, setup, datasets, analysis, predictions, reports, or traffic scenes. Start with a suggestion or write your own.
+            {messages.length === 0 && <div className="text-sm text-slate-400">Ask about traffic, road safety, signs, vehicles, public transport, road infrastructure, traffic AI, or your TrafficSense data. For local rules or live conditions, include the location so the assistant can tell you what it can verify. Start with a suggestion or write your own.
               <div className="mt-3 flex flex-wrap gap-2">{SUGGESTIONS.map((suggestion) => <button key={suggestion} className="rounded-lg border border-navy-600 bg-navy-900 px-2.5 py-1.5 text-left text-xs text-slate-300 hover:border-sky-400" onClick={() => setInput(suggestion)}>{suggestion}</button>)}</div>
             </div>}
-            {messages.map((message, i) => <div key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm ${message.role === 'user' ? 'ml-auto bg-sky-400/20 text-sky-100' : 'bg-navy-700/60 text-slate-100'}`}><div className="mb-0.5 text-[10px] uppercase tracking-wide text-slate-400">{message.role === 'user' ? 'You' : 'TrafficSense assistant'}</div>{message.content}
+            {messages.map((message, i) => <div key={i} className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${message.role === 'user' ? 'ml-auto whitespace-pre-wrap bg-sky-400/20 text-sky-100' : 'bg-navy-700/60 text-slate-100'}`}><div className="mb-0.5 text-[10px] uppercase tracking-wide text-slate-400">{message.role === 'user' ? 'You' : 'TrafficSense assistant'}</div>{message.role === 'assistant' && !message.map && message.route?.status !== 'ok' ? formatAnswer(message.content) : message.role === 'user' ? message.content : null}
               {message.route?.status === 'ok' && <div className="mt-3 rounded-lg border border-navy-500 bg-navy-900/80 p-3 text-xs text-slate-200">
-                <div className="font-medium text-sky-200">Route · {message.route.origin} → {message.route.destination}</div>
-                <div className="mt-2 space-y-1">{message.route.routes?.map((route) => <div key={route.index} className="flex flex-wrap gap-x-3"><span>{route.description}</span><span>{typeof route.distance_meters === 'number' ? `${(route.distance_meters / 1000).toFixed(1)} km` : 'Distance unavailable'}</span><span>{durationMinutes(route.duration)}</span>{message.route?.traffic_aware && <span className="text-amber-300">traffic-aware estimate</span>}</div>)}</div>
-                <a className="mt-2 inline-block text-sky-300 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(message.route.origin || '')}&destination=${encodeURIComponent(message.route.destination || '')}&travelmode=${message.route.travel_mode === 'TRANSIT' ? 'transit' : message.route.travel_mode === 'WALK' ? 'walking' : message.route.travel_mode === 'TWO_WHEELER' ? 'bicycling' : 'driving'}`}>Open route in Google Maps</a>
-                <div className="mt-1 text-[10px] text-slate-500">Source: {message.route.provider} · {message.route.retrieved_at ? new Date(message.route.retrieved_at).toLocaleString() : ''}. Route estimates do not verify incidents or closures.</div>
+                <div className="font-medium text-sky-200">Route Â· {message.route.origin} â†’ {message.route.destination}</div>
+                <div className="mt-2 space-y-1">{message.route.routes?.map((route) => <div key={route.index} className="flex flex-wrap gap-x-3"><span>{route.description}</span><span>Road distance: {typeof route.distance_km === 'number' ? `${route.distance_km.toFixed(2)} km` : typeof route.distance_meters === 'number' ? `${(route.distance_meters / 1000).toFixed(2)} km` : 'unavailable'}</span><span>{durationMinutes(route.duration)}</span>{message.route?.traffic_aware && <span className="text-amber-300">traffic-aware estimate</span>}</div>)}</div>
+                {message.route.routes && <RouteMap routes={message.route.routes} />}
+                {message.route.routes?.[0]?.directions?.length ? <details className="mt-2 text-xs text-slate-300"><summary className="cursor-pointer text-sky-200">Driving directions</summary><ol className="mt-2 max-h-40 list-inside list-decimal space-y-1 overflow-y-auto">{message.route.routes[0].directions.map((step, index) => <li key={index}>{step.instruction} · {step.distance_km.toFixed(2)} km · {step.duration_minutes.toFixed(1)} min</li>)}</ol></details> : null}
+                <div className="mt-1 text-[10px] text-slate-500">Source: {message.route.provider} · {message.route.retrieved_at ? new Date(message.route.retrieved_at).toLocaleString() : ''}. {message.route.notice || 'Route estimates do not include live traffic, incidents, or closures.'}</div>
               </div>}
               {message.route && message.route.status !== 'ok' && <div className="mt-2 rounded-lg border border-signal-400/30 bg-navy-900/70 p-2 text-xs text-slate-300">Route lookup: {message.route.reason || 'Unavailable'}</div>}
+              {message.map && <DatasetMap info={message.map} />}
+              {message.role === 'assistant' && (message.map || message.route?.status === 'ok') && <div className="mt-2 rounded-lg border border-navy-600 bg-navy-900/70 p-3 text-xs text-slate-300"><div className="mb-1 font-medium text-sky-200">Map summary</div>{formatAnswer(shortMapAnswer(message.content))}</div>}
             </div>)}
-            {sending && <div className="text-xs text-slate-400">Thinking…</div>}
+            {sending && <div className="text-xs text-slate-400">Thinkingâ€¦</div>}
             <div ref={endRef} />
           </div>
 
@@ -239,8 +343,8 @@ export default function Chatbot() {
             <label htmlFor="chat-input" className="sr-only">Ask any question related to TrafficSense</label>
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               {image && <div className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-900 px-3 py-2 text-xs text-slate-300"><span className="truncate">Image attached: {image.name}</span><button type="button" className="ml-3 text-slate-400 hover:text-white" onClick={() => setImage(null)}>Remove</button></div>}
-              {document && <div className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-900 px-3 py-2 text-xs text-slate-300"><span className="truncate">Document attached: {document.name} · included in follow-ups</span><button type="button" className="ml-3 text-slate-400 hover:text-white" onClick={() => setDocument(null)}>Remove</button></div>}
-              <input id="chat-input" className="input" maxLength={4000} placeholder="Ask anything about TrafficSense or traffic…" value={input} onChange={(e) => setInput(e.target.value)} disabled={sending} />
+              {document && <div className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-900 px-3 py-2 text-xs text-slate-300"><span className="truncate">Document attached: {document.name} Â· included in follow-ups</span><button type="button" className="ml-3 text-slate-400 hover:text-white" onClick={() => setDocument(null)}>Remove</button></div>}
+              <input id="chat-input" className="input" maxLength={4000} placeholder="Ask anything about TrafficSense or trafficâ€¦" value={input} onChange={(e) => setInput(e.target.value)} disabled={sending} />
             </div>
             <input ref={imageFileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => attachImage(e.target.files?.[0])} />
             <input ref={documentFileRef} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => attachDocument(e.target.files?.[0])} />
@@ -252,8 +356,8 @@ export default function Chatbot() {
 
         <Card>
           <h2 className="mb-2 text-sm font-semibold text-slate-200">Saved chats</h2>
-          {!currentId || sessions.length === 0 ? <p className="text-sm text-slate-400">Chats are saved here after you load a dataset.</p> : <ul className="space-y-1">{sessions.map((s) => <li key={s.id}><button className={`w-full rounded-lg px-2 py-1.5 text-left text-xs ${sessionId === s.id ? 'bg-sky-400/15 text-sky-200' : 'text-slate-300 hover:bg-navy-700'}`} onClick={() => openSession(s.id)}><span className="block truncate">{s.title}</span><span className="text-[10px] text-slate-500">{s.messages} messages · {String(s.created_at || '').slice(0, 10)}</span></button></li>)}</ul>}
-          <p className="mt-3 text-[11px] text-slate-500">Images are analyzed for this reply and aren’t saved in chat history.</p>
+          {!currentId || sessions.length === 0 ? <p className="text-sm text-slate-400">Chats are saved here after you load a dataset.</p> : <ul className="space-y-1">{sessions.map((s) => <li key={s.id}><button className={`w-full rounded-lg px-2 py-1.5 text-left text-xs ${sessionId === s.id ? 'bg-sky-400/15 text-sky-200' : 'text-slate-300 hover:bg-navy-700'}`} onClick={() => openSession(s.id)}><span className="block truncate">{s.title}</span><span className="text-[10px] text-slate-500">{s.messages} messages Â· {String(s.created_at || '').slice(0, 10)}</span></button></li>)}</ul>}
+          <p className="mt-3 text-[11px] text-slate-500">Images are analyzed for this reply and arenâ€™t saved in chat history.</p>
         </Card>
       </div>
     </div>
