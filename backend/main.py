@@ -59,7 +59,9 @@ def health():
     return {"status": "ok", "service": "TrafficSense AI", "version": "1.0.0"}
 
 
-FRONTEND_DIST = settings.root.parent / "frontend" / "dist"
+# Static assets belong to the application image, even when ROOT_DIR points to
+# a mounted volume for SQLite and generated files.
+FRONTEND_DIST = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 if FRONTEND_DIST.is_dir():
     assets_dir = FRONTEND_DIST / "assets"
     if assets_dir.is_dir():

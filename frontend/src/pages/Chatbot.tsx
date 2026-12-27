@@ -87,6 +87,9 @@ export default function Chatbot() {
       setSessionId(result.session_id)
       setMessages((items) => [...items, { role: 'assistant', content: result.answer }])
       setImage(null)
+      setDocument(null)
+      if (imageFileRef.current) imageFileRef.current.value = ''
+      if (documentFileRef.current) documentFileRef.current.value = ''
       loadSessions()
     } catch (e) {
       setErrorCode(e instanceof ApiError ? e.code : 'error')

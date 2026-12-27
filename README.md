@@ -95,20 +95,38 @@ npm install
 npm run dev                        # http://localhost:5173, /api proxied to 127.0.0.1:8000
 ```
 
+### 3. Streamlit companion
+
+The optional `streamlit_app.py` provides a cloud-friendly chat and dataset view backed by the same FastAPI service:
+
+```bash
+python -m pip install -r requirements.txt
+streamlit run streamlit_app.py     # http://localhost:8501
+```
+
+For local use it defaults to `http://127.0.0.1:8000`. For Streamlit Community Cloud, set `TRAFFICSENSE_API_URL` in app secrets to the deployed HTTPS API URL. The companion supports CSV/XLSX/JSON datasets, PDF/DOCX/TXT and image chat attachments, saved dataset chats, dashboard metrics, and an optional OIDC-protected admin monitoring view. Configure the example in `.streamlit/secrets.toml.example`; never commit the real secrets file. Streamlit Cloud hosts this front end only: the FastAPI service and its persistent data directory must be deployed separately.
+
+### Container deployment
+
+The root `Dockerfile` builds the React app and serves it with FastAPI from one image. Provide the backend settings as runtime environment variables and mount a persistent volume at `/data` with `ROOT_DIR=/data` so SQLite, uploads, reports, and models survive restarts. Set `GEMINI_API_KEY` as a platform secret. The image listens on `PORT` (default `8000`).
+
 ## Gemini configuration
 
 Put the key only in `backend/.env` (never in frontend code — it is git-ignored):
 
 ```env
 GEMINI_API_KEY=your_api_key
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 - `GEMINI_MODEL` is read at startup, so changing the model is a one-line `.env` edit — no code change.
+- `GEMINI_API_KEY_2` and `GEMINI_API_KEY_3` are optional backup credentials. Keys may share project quota, so quota fallback across keys is off unless `GEMINI_KEYS_INDEPENDENT_QUOTAS=true`.
+- A hosted HTTPS Ollama endpoint can be configured with `OLLAMA_REMOTE_URL` and `OLLAMA_MODEL`. A generic OpenAI-compatible provider requires `ALLOW_PAID_FALLBACK=true` plus its URL, key, and model; this remains disabled by default.
+- `GET /api/ai/monitoring` returns key-free request, error, provider switch, and provider configuration metrics only when `ADMIN_MONITORING_TOKEN` is configured and supplied as `X-Admin-Token`.
 - Errors are handled with clear messages: missing key → "Gemini is not configured"; rejected key → "the API key was rejected"; quota → "quota reached for this model"; network → retry message. The key is never returned by an endpoint, never logged and never written into a report.
 - The chatbot answers from an **evidence bundle** the backend builds from real analysis results (dataset profile, top locations, congestion summary, latest model metrics, recent forecast). The prompt requires the model to use only numbers from that evidence and to say when the answer is not in the data.
 - The agent is a LangGraph tool loop over six Python tools — `analyze_dataset`, `predict_traffic`, `classify_congestion`, `evaluate_models`, `analyze_location`, `generate_report`. All numbers come from Python; a numeric check rejects an answer that cites a number absent from tool output and asks the model to redo it once.
-- Without a key, the app runs fully; only the Chatbot and Agent pages are disabled.
+- Without a key or another configured provider, the analytics application still runs and the assistant reports that AI is not configured.
 
 ## Datasets
 
@@ -160,7 +178,7 @@ cd backend
 pytest -q
 ```
 
-The suite covers CSV / Excel / JSON uploads (valid and malformed), invalid datasets, missing values, duplicates, mapping updates, EDA arithmetic against pandas, model training and metric computation against manual values, horizon support, forecast output, congestion thresholds, accident risk both unavailable and with a labelled fixture, map statuses, PDF / Excel / CSV report generation, SQLite history and cascaded deletion, chatbot / agent behaviour without a key and with a mocked Gemini model, the numeric guard, and the six agent tools. All 48 tests pass; the frontend is type-checked (`tsc --noEmit`) and production-built (`vite build`) as part of the checks.
+The suite covers data ingestion and validation, EDA, forecasting, congestion, accident risk, maps, reports, history, chatbot and agent behaviour, provider fallback, document extraction, and numeric verification. The frontend build runs TypeScript checking before Vite.
 
 ## Design decisions
 

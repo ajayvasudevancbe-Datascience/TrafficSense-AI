@@ -42,10 +42,12 @@ Error shape: `{"detail": {"code": "...", "message": "..."}}`.
 
 | Method | Path | Body | Returns |
 |--------|------|------|---------|
-| GET | `/api/ai/status` | — | `{configured, model}` |
-| POST | `/api/chat` | `{dataset_id, message, session_id?}` | `{session_id, answer}` — 503 `not_configured`, 502 `invalid_key` / `quota` / `network` / `error` |
+| GET | `/api/ai/status` | — | `{configured, provider, model}` (no credentials) |
+| GET | `/api/ai/monitoring` | `X-Admin-Token` header | provider counts, errors, last success and switch history; 404 when disabled, 403 for a bad token |
+| POST | `/api/chat` | `{dataset_id?, message, session_id?, history?, image_base64?, image_mime_type?, document_base64?, document_filename?}` | `{session_id?, answer}` — no dataset is needed for general questions; image types are JPEG/PNG/WebP/GIF, documents are PDF/DOCX/TXT |
 | GET | `/api/chat/sessions/{dataset_id}` | — | sessions with message counts |
 | GET | `/api/chat/sessions/{session_id}/messages` | — | messages of one session |
+| DELETE | `/api/chat/sessions/{session_id}` | — | clears the saved conversation |
 | POST | `/api/agent/run` | `{dataset_id, request}` | `{id, answer, steps: [{type, tool?, args?, content?}], verified, unverified_numbers, model}` |
 | GET | `/api/agent/runs/{dataset_id}` | — | past agent runs |
 

@@ -65,6 +65,9 @@ def retrieve_relevant_text(question: str, document_text: str, limit: int = MAX_C
         score = sum(1 for term in terms if term in words)
         scored.append((score, index, paragraph))
     if terms and any(score > 0 for score, _, _ in scored):
+        # Keep only matching paragraphs when the document is longer than the
+        # requested context. Unrelated boilerplate otherwise fills the prompt.
+        scored = [item for item in scored if item[0] > 0]
         scored.sort(key=lambda item: (-item[0], item[1]))
     else:
         scored.sort(key=lambda item: item[1])

@@ -48,6 +48,66 @@ def test_chat_with_mocked_gemini_grounds_answer_and_saves_session(client, sample
     assert any(s["id"] == body["session_id"] for s in sessions)
 
 
+def test_chat_without_dataset_uses_client_history(client, monkeypatch):
+    from app.services import gemini_service
+
+    captured = {}
+
+    def fake_call(prompt: str, image=None) -> str:
+        captured["prompt"] = prompt
+        return "TrafficSense includes traffic analysis and reporting."
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", fake_call)
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+    response = client.post("/api/chat", json={"message": "What else can it do?", "history": [{"role": "user", "content": "What is TrafficSense?"}, {"role": "assistant", "content": "A traffic analytics app."}]})
+    assert response.status_code == 200, response.text
+    assert response.json()["session_id"] is None
+    assert "A traffic analytics app." in captured["prompt"]
+
+
+def test_chat_extracts_and_uses_uploaded_text_document(client, monkeypatch):
+    from app.services import gemini_service
+
+    captured = {}
+
+    def fake_call(prompt: str, image=None) -> str:
+        captured["prompt"] = prompt
+        return "The document says traffic safety needs better visibility."
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", fake_call)
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+    import base64
+
+    text = "The report recommends better visibility at intersections."
+    response = client.post("/api/chat", json={"message": "What does the report recommend?", "document_filename": "notes.txt", "document_base64": base64.b64encode(text.encode()).decode()})
+    assert response.status_code == 200, response.text
+    assert "better visibility at intersections" in captured["prompt"]
+
+
+def test_chat_session_can_be_cleared(client, sample_id, monkeypatch):
+    from app.services import gemini_service
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", lambda prompt, image=None: "hello")
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+    response = client.post("/api/chat", json={"dataset_id": sample_id, "message": "hello"})
+    session_id = response.json()["session_id"]
+    assert client.delete(f"/api/chat/sessions/{session_id}").status_code == 200
+    assert client.get(f"/api/chat/sessions/{session_id}/messages").status_code == 404
+
+
+def test_monitoring_requires_admin_token(client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "admin_monitoring_token", "private-test-token")
+    assert client.get("/api/ai/monitoring").status_code == 403
+    response = client.get("/api/ai/monitoring", headers={"X-Admin-Token": "private-test-token"})
+    assert response.status_code == 200
+    body = response.json()
+    assert "request_count" in body
+    assert "provider_switches" in body
+    assert "private-test-token" not in response.text
+
+
 def test_chat_maps_invalid_key_and_quota_errors(client, sample_id, monkeypatch):
     from app.services import gemini_service
 

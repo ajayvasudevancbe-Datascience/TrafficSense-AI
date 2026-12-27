@@ -115,7 +115,7 @@ class ProviderManager:
 
     @property
     def configured(self) -> bool:
-        return bool(self.gemini_keys or (self.config.ollama_remote_url and self.config.ollama_model) or self._paid_configured())
+        return bool(self.gemini_keys or (self.config.ollama_model and _remote_host_allowed(self.config.ollama_remote_url)) or self._paid_configured())
 
     def _paid_configured(self) -> bool:
         return bool(self.config.allow_paid_fallback and self.config.fallback_api_base_url and self.config.fallback_api_key and self.config.fallback_model)
@@ -125,8 +125,9 @@ class ProviderManager:
         with self._lock:
             self._calls += 1
             self._last_success = now
-            if self._active_provider and self._active_provider != provider:
-                self._switches.append({"from": self._active_provider, "to": provider, "at": now})
+            previous = self._active_provider
+            if previous and previous != provider:
+                self._switches.append({"from": previous, "to": provider, "at": now})
             self._active_provider = provider
 
     def _record_failure(self) -> None:

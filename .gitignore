@@ -9,6 +9,10 @@ venv/
 # Secrets / local environment
 .env
 backend/.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.streamlit/credentials.toml
 
 # Node / frontend build
 node_modules/
