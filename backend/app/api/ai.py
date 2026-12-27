@@ -46,6 +46,8 @@ def _route_pair(text: str) -> tuple[str, str] | None:
     if not match:
         return None
     origin, destination = (part.strip(" \t\n\r\"'") for part in match.groups())
+    origin = re.sub(r"^(?:between|from)\s+", "", origin, flags=re.IGNORECASE).strip()
+    destination = re.sub(r"^to\s+", "", destination, flags=re.IGNORECASE).strip()
     return (origin, destination) if origin and destination else None
 
 

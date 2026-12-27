@@ -205,6 +205,12 @@ def test_error_classifier():
     assert _classify_exception(Exception("weird")).code == "error"
 
 
+def test_route_pair_cleans_between_to_distance_phrase():
+    from app.api.ai import _route_pair
+
+    assert _route_pair("What is the distance between Chennai to Coimbatore?") == ("Chennai", "Coimbatore")
+
+
 def test_chat_route_lookup_reports_unknown_location(client, monkeypatch):
     from app.services import gemini_service, route_service
 
