@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Secrets / local environment
+.env
+backend/.env
+
+# Node / frontend build
+node_modules/
+frontend/dist/
+
+# Runtime state and generated artefacts
+backend/app.db
+backend/app.db-journal
+backend/datasets/uploads/*
+!backend/datasets/uploads/.gitkeep
+backend/trained_models/*
+!backend/trained_models/.gitkeep
+backend/reports/*
+!backend/reports/.gitkeep
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

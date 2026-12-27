@@ -1,0 +1,126 @@
+"""Gemini chatbot and LangGraph agent behaviour without a key, with a mocked model, and the agent tools."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+
+def test_ai_status_reports_not_configured(client):
+    s = client.get("/api/ai/status").json()
+    assert s["configured"] is False
+
+
+def test_chat_without_key_returns_clear_error(client, sample_id):
+    r = client.post("/api/chat", json={"dataset_id": sample_id, "message": "Which location has the highest traffic?"})
+    assert r.status_code == 503
+    assert r.json()["detail"]["code"] == "not_configured"
+    assert "GEMINI_API_KEY" in r.json()["detail"]["message"]
+
+
+def test_agent_without_key_returns_clear_error(client, sample_id):
+    r = client.post("/api/agent/run", json={"dataset_id": sample_id, "request": "Summarise the dataset"})
+    assert r.status_code == 503
+    assert r.json()["detail"]["code"] == "not_configured"
+
+
+def test_chat_with_mocked_gemini_grounds_answer_and_saves_session(client, sample_id, monkeypatch):
+    from app.services import gemini_service
+
+    captured = {}
+
+    def fake_call(prompt: str) -> str:
+        captured["prompt"] = prompt
+        return "North Junction has the highest average traffic volume in this sample dataset."
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", fake_call)
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+
+    r = client.post("/api/chat", json={"dataset_id": sample_id, "message": "Which location has the highest traffic?"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert "North Junction" in body["answer"]
+    assert "EVIDENCE" in captured["prompt"]
+    assert "North Junction" in captured["prompt"]  # the evidence actually contains the real answer
+    msgs = client.get(f"/api/chat/sessions/{body['session_id']}/messages").json()["messages"]
+    assert [m["role"] for m in msgs] == ["user", "assistant"]
+    sessions = client.get(f"/api/chat/sessions/{sample_id}").json()["sessions"]
+    assert any(s["id"] == body["session_id"] for s in sessions)
+
+
+def test_chat_maps_invalid_key_and_quota_errors(client, sample_id, monkeypatch):
+    from app.services import gemini_service
+
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+
+    def boom(prompt: str) -> str:
+        raise gemini_service.GeminiError("invalid_key", "The Gemini API key was rejected. Check GEMINI_API_KEY in backend/.env.")
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", boom)
+    r = client.post("/api/chat", json={"dataset_id": sample_id, "message": "hello"})
+    assert r.status_code == 502
+    assert r.json()["detail"]["code"] == "invalid_key"
+
+    def quota(prompt: str) -> str:
+        raise gemini_service.GeminiError("quota", "quota reached")
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", quota)
+    r = client.post("/api/chat", json={"dataset_id": sample_id, "message": "hello"})
+    assert r.status_code == 502
+    assert r.json()["detail"]["code"] == "quota"
+
+
+def test_error_classifier():
+    from app.services.gemini_service import GeminiError, _classify_exception
+
+    assert _classify_exception(Exception("401 UNAUTHENTICATED: API key not valid")).code == "invalid_key"
+    assert _classify_exception(Exception("429 RESOURCE_EXHAUSTED quota")).code == "quota"
+    assert _classify_exception(Exception("connection timeout")).code == "network"
+    assert _classify_exception(Exception("weird")).code == "error"
+
+
+def test_numeric_guard_flags_invented_numbers():
+    from app.services.agent_service import find_unverified_numbers
+
+    assert find_unverified_numbers("North Junction averages 2224.38 with 5040 records.", ['{"mean_volume": 2224.38, "records": 5040}']) == []
+    bad = find_unverified_numbers("North Junction averages 999.99 with 5040 records.", ['{"mean_volume": 2224.38, "records": 5040}'])
+    assert "999.99" in bad
+    # small counts are ignored
+    assert find_unverified_numbers("There are 3 locations and 4 models.", []) == []
+
+
+def test_agent_tools_run_python(client, sample_id):
+    from app.agents.tools import analyze_dataset, classify_congestion, evaluate_models, analyze_location, generate_report, TOOLS
+
+    assert len(TOOLS) == 6
+    out = json.loads(analyze_dataset.invoke({"dataset_id": sample_id}))
+    assert out["dataset"]["rows"] == 5040
+    assert out["target"]["mean"] > 0
+
+    cong = json.loads(classify_congestion.invoke({"dataset_id": sample_id}))
+    assert len(cong["distribution"]) == 3
+
+    loc = json.loads(analyze_location.invoke({"dataset_id": sample_id, "location": "North Junction"}))
+    assert loc["location"] == "North Junction"
+    assert loc["mean_volume"] > 0
+
+    missing = json.loads(analyze_location.invoke({"dataset_id": sample_id, "location": "Does Not Exist"}))
+    assert "error" in missing
+
+    models = json.loads(evaluate_models.invoke({"dataset_id": sample_id}))
+    assert "models_by_horizon" in models
+
+    rep = json.loads(generate_report.invoke({"dataset_id": sample_id, "kind": "csv"}))
+    assert rep["report_id"] > 0
+
+    err = json.loads(analyze_dataset.invoke({"dataset_id": 999999}))
+    assert "error" in err
+
+
+def test_agent_predict_tool(client, sample_id):
+    from app.agents.tools import predict_traffic
+
+    out = json.loads(predict_traffic.invoke({"dataset_id": sample_id, "horizon": "hourly"}))
+    assert out["best_model"] in {"LinearRegression", "RandomForest", "GradientBoosting", "XGBoost"}
+    assert len(out["forecast_preview"]) == 12
+    assert out["best_metrics"]["rmse"] > 0
