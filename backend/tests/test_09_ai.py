@@ -29,7 +29,7 @@ def test_chat_with_mocked_gemini_grounds_answer_and_saves_session(client, sample
 
     captured = {}
 
-    def fake_call(prompt: str) -> str:
+    def fake_call(prompt: str, image=None) -> str:
         captured["prompt"] = prompt
         return "North Junction has the highest average traffic volume in this sample dataset."
 
@@ -53,7 +53,7 @@ def test_chat_maps_invalid_key_and_quota_errors(client, sample_id, monkeypatch):
 
     monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
 
-    def boom(prompt: str) -> str:
+    def boom(prompt: str, image=None) -> str:
         raise gemini_service.GeminiError("invalid_key", "The Gemini API key was rejected. Check GEMINI_API_KEY in backend/.env.")
 
     monkeypatch.setattr(gemini_service, "_call_gemini", boom)
@@ -61,7 +61,7 @@ def test_chat_maps_invalid_key_and_quota_errors(client, sample_id, monkeypatch):
     assert r.status_code == 502
     assert r.json()["detail"]["code"] == "invalid_key"
 
-    def quota(prompt: str) -> str:
+    def quota(prompt: str, image=None) -> str:
         raise gemini_service.GeminiError("quota", "quota reached")
 
     monkeypatch.setattr(gemini_service, "_call_gemini", quota)

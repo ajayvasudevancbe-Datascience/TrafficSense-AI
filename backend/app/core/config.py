@@ -10,7 +10,17 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=str(BASE_DIR / ".env"), env_file_encoding="utf-8", extra="ignore")
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_api_key_2: str = ""
+    gemini_api_key_3: str = ""
+    gemini_keys_independent_quotas: bool = False
+    ollama_remote_url: str = ""
+    ollama_model: str = ""
+    fallback_api_base_url: str = ""
+    fallback_api_key: str = ""
+    fallback_model: str = ""
+    allow_paid_fallback: bool = False
+    admin_monitoring_token: str = ""
     root_dir: str = str(BASE_DIR)
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
 

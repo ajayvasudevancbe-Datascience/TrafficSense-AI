@@ -2,16 +2,22 @@
 from __future__ import annotations
 
 import json
+import base64
+import binascii
+import secrets
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.deps import load_dataset_or_400
 from app.core.db import get_db
+from app.core.config import settings
 from app.models import AgentRun, ChatMessage, ChatSession
 from app.schemas import AgentRequest, ChatRequest
 from app.services import agent_service, gemini_service
 from app.services.gemini_service import GeminiError
+from app.services.provider_manager import provider_manager
+from app.services.document_service import DocumentError, extract_text, retrieve_relevant_text
 from app.utils.jsonable import jsonable
 
 router = APIRouter(prefix="/api", tags=["ai"])
@@ -27,14 +33,46 @@ def ai_status():
     return gemini_service.ping()
 
 
+@router.get("/ai/monitoring")
+def ai_monitoring(x_admin_token: str = Header(default="")):
+    expected = settings.admin_monitoring_token.strip()
+    if not expected:
+        raise HTTPException(status_code=404, detail={"code": "monitoring_disabled", "message": "Admin monitoring is not configured."})
+    if not secrets.compare_digest(x_admin_token, expected):
+        raise HTTPException(status_code=403, detail={"code": "admin_required", "message": "Admin access is required."})
+    return provider_manager.snapshot()
+
+
 @router.post("/chat")
 def chat(body: ChatRequest, db: Session = Depends(get_db)):
-    row, df, mapping = load_dataset_or_400(db, body.dataset_id)
+    row = df = mapping = None
+    if body.dataset_id is not None:
+        row, df, mapping = load_dataset_or_400(db, body.dataset_id)
     if not gemini_service.is_configured():
         raise _gemini_http(GeminiError("not_configured", gemini_service.NOT_CONFIGURED_MESSAGE))
 
+    image = None
+    if body.image_base64:
+        if not body.image_mime_type:
+            raise HTTPException(status_code=400, detail={"code": "image_type_required", "message": "Choose a supported image file."})
+        try:
+            image = (base64.b64decode(body.image_base64, validate=True), body.image_mime_type)
+        except (ValueError, binascii.Error) as exc:
+            raise HTTPException(status_code=400, detail={"code": "invalid_image", "message": "The image could not be read. Please choose it again."}) from exc
+
+    document_context = None
+    if body.document_base64:
+        try:
+            document_bytes = base64.b64decode(body.document_base64, validate=True)
+            extracted = extract_text(body.document_filename or "attachment.txt", document_bytes)
+            document_context = retrieve_relevant_text(body.message, extracted)
+        except (ValueError, binascii.Error, DocumentError) as exc:
+            raise HTTPException(status_code=400, detail={"code": "invalid_document", "message": str(exc)}) from exc
+
     session = db.get(ChatSession, body.session_id) if body.session_id else None
-    if session is None:
+    if session and (row is None or session.dataset_id != row.id):
+        session = None
+    if session is None and row is not None:
         session = ChatSession(dataset_id=row.id, title=body.message[:60])
         db.add(session)
         db.commit()
@@ -45,18 +83,19 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         .filter(ChatMessage.session_id == session.id)
         .order_by(ChatMessage.id.asc())
         .all()
-    )
-    history = [{"role": m.role, "content": m.content} for m in prior]
-    evidence = gemini_service.build_evidence(db, row, df, mapping)
+    ) if session else []
+    history = [{"role": m.role, "content": m.content} for m in prior] if session else [m for m in body.history[-8:] if m.get("role") in {"user", "assistant"}]
+    evidence = gemini_service.build_evidence(db, row, df, mapping) if row is not None else None
     try:
-        answer = gemini_service.answer_question(body.message, evidence, history)
+        answer = gemini_service.answer_question(body.message, evidence, history, image=image, document_context=document_context)
     except GeminiError as exc:
         raise _gemini_http(exc) from exc
 
-    db.add(ChatMessage(session_id=session.id, role="user", content=body.message))
-    db.add(ChatMessage(session_id=session.id, role="assistant", content=answer))
-    db.commit()
-    return {"session_id": session.id, "answer": answer}
+    if session:
+        db.add(ChatMessage(session_id=session.id, role="user", content=body.message))
+        db.add(ChatMessage(session_id=session.id, role="assistant", content=answer))
+        db.commit()
+    return {"session_id": session.id if session else None, "answer": answer}
 
 
 @router.get("/chat/sessions/{dataset_id}")
@@ -82,6 +121,17 @@ def chat_messages(session_id: int, db: Session = Depends(get_db)):
         "title": session.title,
         "messages": [{"id": m.id, "role": m.role, "content": m.content, "created_at": jsonable(m.created_at)} for m in rows],
     }
+
+
+@router.delete("/chat/sessions/{session_id}")
+def delete_chat_session(session_id: int, db: Session = Depends(get_db)):
+    session = db.get(ChatSession, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail={"code": "session_not_found", "message": "Chat session not found."})
+    db.query(ChatMessage).filter(ChatMessage.session_id == session_id).delete(synchronize_session=False)
+    db.delete(session)
+    db.commit()
+    return {"deleted": True, "session_id": session_id}
 
 
 @router.post("/agent/run")
