@@ -30,6 +30,13 @@ async function request<T = any>(path: string, opts: Opts = {}): Promise<T> {
       const data = await res.json()
       const d = data?.detail
       if (typeof d === 'string') message = d
+      else if (Array.isArray(d)) {
+        code = 'validation_error'
+        message = d.map((item: any) => {
+          const field = Array.isArray(item?.loc) ? item.loc.slice(1).join('.') : ''
+          return `${field ? `${field}: ` : ''}${item?.msg || 'Invalid request value'}`
+        }).join('; ') || message
+      }
       else if (d && typeof d === 'object') {
         code = d.code || code
         message = d.message || message

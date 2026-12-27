@@ -64,7 +64,8 @@ class ChatRequest(BaseModel):
     image_mime_type: Literal["image/jpeg", "image/png", "image/webp", "image/gif"] | None = None
     document_base64: str | None = Field(default=None, max_length=12_000_000)
     document_filename: str | None = Field(default=None, max_length=300)
-    history: list[dict[str, str]] = Field(default_factory=list, max_length=16)
+    # UI history can carry route-card metadata. The API reduces it to role/content.
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=16)
 
 
 class ChatResponse(BaseModel):

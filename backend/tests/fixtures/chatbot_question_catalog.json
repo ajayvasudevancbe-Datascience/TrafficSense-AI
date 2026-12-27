@@ -1,0 +1,842 @@
+[
+  {
+    "id": "road-01",
+    "category": "road",
+    "question": "How many lanes are on each road?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-02",
+    "category": "road",
+    "question": "Which roads are classified as arterials?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-03",
+    "category": "road",
+    "question": "What road conditions are recorded?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-04",
+    "category": "road",
+    "question": "Compare urban and rural roads.",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-05",
+    "category": "road",
+    "question": "What road capacity is available by road?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-06",
+    "category": "road",
+    "question": "Which road segments have speed limits recorded?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-07",
+    "category": "road",
+    "question": "What highway information exists in the data?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-08",
+    "category": "road",
+    "question": "Does the road dataset contain road width?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-09",
+    "category": "road",
+    "question": "Which roads have traffic signals?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "road-10",
+    "category": "road",
+    "question": "How are road connectivity details represented?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-01",
+    "category": "traffic",
+    "question": "What is the traffic volume by road?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-02",
+    "category": "traffic",
+    "question": "Compare average traffic across roads.",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-03",
+    "category": "traffic",
+    "question": "When is the peak traffic hour?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-04",
+    "category": "traffic",
+    "question": "How many vehicles are recorded in traffic data?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-05",
+    "category": "traffic",
+    "question": "What congestion levels are observed?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-06",
+    "category": "traffic",
+    "question": "How has traffic changed over time?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-07",
+    "category": "traffic",
+    "question": "Which road has the largest traffic flow?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-08",
+    "category": "traffic",
+    "question": "What is traffic density in this dataset?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-09",
+    "category": "traffic",
+    "question": "Compare historical traffic between roads.",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "traffic-10",
+    "category": "traffic",
+    "question": "Are there abnormal traffic records?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-01",
+    "category": "route",
+    "question": "What is the road distance from A to B?",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-02",
+    "category": "route",
+    "question": "Find a route from A to B.",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-03",
+    "category": "route",
+    "question": "How long is travel time from A to B?",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-04",
+    "category": "route",
+    "question": "Which is the fastest route from A to B?",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-05",
+    "category": "route",
+    "question": "Compare alternative routes from A to B.",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-06",
+    "category": "route",
+    "question": "How far is the railway station from the airport?",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-07",
+    "category": "route",
+    "question": "Estimate ETA between two named locations.",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-08",
+    "category": "route",
+    "question": "Is there a shorter route from A to B?",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-09",
+    "category": "route",
+    "question": "Give driving distance in kilometres between two places.",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "route-10",
+    "category": "route",
+    "question": "Can you compare the route duration options?",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-01",
+    "category": "prediction",
+    "question": "Predict congestion for this dataset.",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-02",
+    "category": "prediction",
+    "question": "Forecast traffic volume for the next period.",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-03",
+    "category": "prediction",
+    "question": "Which road is predicted to be congested?",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-04",
+    "category": "prediction",
+    "question": "What is the peak-hour traffic prediction?",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-05",
+    "category": "prediction",
+    "question": "Show road risk predictions.",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-06",
+    "category": "prediction",
+    "question": "How accurate is the trained congestion model?",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-07",
+    "category": "prediction",
+    "question": "Compare model precision and recall.",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-08",
+    "category": "prediction",
+    "question": "What is the predicted risk score?",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-09",
+    "category": "prediction",
+    "question": "Is congestion expected to increase?",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "prediction-10",
+    "category": "prediction",
+    "question": "Summarize the latest model evaluation.",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-01",
+    "category": "accident",
+    "question": "How many accidents are recorded?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-02",
+    "category": "accident",
+    "question": "Which roads are accident prone?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-03",
+    "category": "accident",
+    "question": "Compare accident severity by road.",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-04",
+    "category": "accident",
+    "question": "Are crash labels available?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-05",
+    "category": "accident",
+    "question": "What incidents are reported in the dataset?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-06",
+    "category": "accident",
+    "question": "Which road has the most collisions?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-07",
+    "category": "accident",
+    "question": "Does the data show fatal accidents?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-08",
+    "category": "accident",
+    "question": "What accident severity values exist?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-09",
+    "category": "accident",
+    "question": "How many injury incidents are present?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "accident-10",
+    "category": "accident",
+    "question": "Is road risk the same as observed accidents?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-01",
+    "category": "weather",
+    "question": "How does rainfall relate to traffic?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-02",
+    "category": "weather",
+    "question": "What weather conditions are recorded?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-03",
+    "category": "weather",
+    "question": "Compare traffic during fog and clear weather.",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-04",
+    "category": "weather",
+    "question": "What is the visibility by road?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-05",
+    "category": "weather",
+    "question": "Does temperature affect traffic volume?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-06",
+    "category": "weather",
+    "question": "How much snow appears in the data?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-07",
+    "category": "weather",
+    "question": "Is it raining right now?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-08",
+    "category": "weather",
+    "question": "What weather is forecast today?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-09",
+    "category": "weather",
+    "question": "Which roads have low visibility?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "weather-10",
+    "category": "weather",
+    "question": "Are weather-related congestion records available?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-01",
+    "category": "vehicle",
+    "question": "How many cars are recorded?",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-02",
+    "category": "vehicle",
+    "question": "Compare bus counts by road.",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-03",
+    "category": "vehicle",
+    "question": "What is the average vehicle speed?",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-04",
+    "category": "vehicle",
+    "question": "How many trucks use the road?",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-05",
+    "category": "vehicle",
+    "question": "Show vehicle classification counts.",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-06",
+    "category": "vehicle",
+    "question": "Are bike counts available?",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-07",
+    "category": "vehicle",
+    "question": "What vehicle types appear in the dataset?",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-08",
+    "category": "vehicle",
+    "question": "Estimate heavy-vehicle share.",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-09",
+    "category": "vehicle",
+    "question": "Does the data contain emissions estimates?",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "vehicle-10",
+    "category": "vehicle",
+    "question": "Compare vehicle speeds across roads.",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-01",
+    "category": "rules",
+    "question": "What is the local speed limit?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-02",
+    "category": "rules",
+    "question": "Explain the legal meaning of this traffic sign.",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-03",
+    "category": "rules",
+    "question": "What is the fine for speeding?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-04",
+    "category": "rules",
+    "question": "Which side of the road should I drive on?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-05",
+    "category": "rules",
+    "question": "What are the current pedestrian crossing rules?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-06",
+    "category": "rules",
+    "question": "Are these road markings legally required?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-07",
+    "category": "rules",
+    "question": "What is the official right-of-way rule?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-08",
+    "category": "rules",
+    "question": "How old must a driver be to get a license?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-09",
+    "category": "rules",
+    "question": "What are the current highway regulations?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "rules-10",
+    "category": "rules",
+    "question": "Which government source verifies this traffic law?",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-01",
+    "category": "management",
+    "question": "How can signal timing reduce queues?",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-02",
+    "category": "management",
+    "question": "Recommend ways to reduce congestion.",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-03",
+    "category": "management",
+    "question": "Analyze a possible traffic diversion.",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-04",
+    "category": "management",
+    "question": "How does parking affect traffic flow?",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-05",
+    "category": "management",
+    "question": "Suggest improvements for a busy junction.",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-06",
+    "category": "management",
+    "question": "Explain smart city traffic management.",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-07",
+    "category": "management",
+    "question": "How should signals be coordinated?",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-08",
+    "category": "management",
+    "question": "What can improve road capacity?",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-09",
+    "category": "management",
+    "question": "How can pedestrian safety be improved?",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "management-10",
+    "category": "management",
+    "question": "What management steps help during a traffic surge?",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-01",
+    "category": "data_science",
+    "question": "Summarize the uploaded dataset.",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-02",
+    "category": "data_science",
+    "question": "Calculate correlation between traffic and speed.",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-03",
+    "category": "data_science",
+    "question": "Compare missing values by column.",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-04",
+    "category": "data_science",
+    "question": "What anomalies were detected?",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-05",
+    "category": "data_science",
+    "question": "Generate a traffic report summary.",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-06",
+    "category": "data_science",
+    "question": "Which dataset columns are available?",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-07",
+    "category": "data_science",
+    "question": "Compare the last two historical periods.",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-08",
+    "category": "data_science",
+    "question": "What statistical trends appear in the records?",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-09",
+    "category": "data_science",
+    "question": "How many duplicate rows are there?",
+    "expected_source": "reports_and_dataset",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "data_science-10",
+    "category": "data_science",
+    "question": "Recommend a data-driven traffic intervention.",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-01",
+    "category": "misspellings",
+    "question": "What is the traffc volume by road?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-02",
+    "category": "misspellings",
+    "question": "Which roads have high conjestion?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-03",
+    "category": "misspellings",
+    "question": "Are accidnt records available?",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-04",
+    "category": "misspellings",
+    "question": "What is the weathr impact on roads?",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-05",
+    "category": "misspellings",
+    "question": "How many vechile records exist?",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-06",
+    "category": "misspellings",
+    "question": "Find the distnace between two places.",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-07",
+    "category": "misspellings",
+    "question": "Show the latest predicton for congestion.",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-08",
+    "category": "misspellings",
+    "question": "Which roads have sigals?",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-09",
+    "category": "misspellings",
+    "question": "What is the averge traffic volume?",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "typo-10",
+    "category": "misspellings",
+    "question": "Compare the histroical traffic trend.",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-01",
+    "category": "tamil",
+    "question": "தூரம் A ????? B",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-02",
+    "category": "tamil",
+    "question": "விபத்து ?????",
+    "expected_source": "accident_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-03",
+    "category": "tamil",
+    "question": "மழை ???????",
+    "expected_source": "weather_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-04",
+    "category": "tamil",
+    "question": "பாதை A ????? B",
+    "expected_source": "routing_api",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-05",
+    "category": "tamil",
+    "question": "முன்கணிப்பு",
+    "expected_source": "ml_models",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-06",
+    "category": "tamil",
+    "question": "சாலை சிக்னல்",
+    "expected_source": "signal_and_road_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-07",
+    "category": "tamil",
+    "question": "பாதுகாப்பு",
+    "expected_source": "knowledge_base",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-08",
+    "category": "tamil",
+    "question": "வாகனம் speed",
+    "expected_source": "vehicle_csv",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-09",
+    "category": "tamil",
+    "question": "சட்டம்",
+    "expected_source": "official_regulations",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  },
+  {
+    "id": "tamil-10",
+    "category": "tamil",
+    "question": "போக்குவரத்து volume",
+    "expected_source": "traffic_csv_and_sql",
+    "expected_behavior": "Use source evidence when present; explicitly state unavailable when the requested data/provider is absent."
+  }
+]

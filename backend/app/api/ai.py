@@ -20,6 +20,7 @@ from app.services.gemini_service import GeminiError
 from app.services.provider_manager import provider_manager
 from app.services.document_service import DocumentError, extract_text, retrieve_relevant_text
 from app.services.route_service import RouteProviderError, compute_route
+from app.services.chat_source_router import plan_sources
 from app.utils.jsonable import jsonable
 
 router = APIRouter(prefix="/api", tags=["ai"])
@@ -115,11 +116,20 @@ def chat(body: ChatRequest, db: Session = Depends(get_db)):
         .order_by(ChatMessage.id.asc())
         .all()
     ) if session else []
-    history = [{"role": m.role, "content": m.content} for m in prior] if session else [m for m in body.history[-8:] if m.get("role") in {"user", "assistant"}]
-    evidence = gemini_service.build_evidence(db, row, df, mapping, body.message) if row is not None else {"traffic_knowledge": __import__("app.services.traffic_knowledge_service", fromlist=["knowledge_evidence"]).knowledge_evidence(body.message)}
+    history = [{"role": m.role, "content": m.content} for m in prior] if session else [
+        {"role": item["role"], "content": item.get("content", "") if isinstance(item.get("content", ""), str) else ""}
+        for item in body.history[-8:]
+        if isinstance(item.get("role"), str) and item.get("role") in {"user", "assistant"}
+    ]
+    if row is not None:
+        evidence = gemini_service.build_evidence(db, row, df, mapping, body.message)
+    else:
+        from app.services.traffic_knowledge_service import knowledge_evidence
+        evidence = {"traffic_knowledge": knowledge_evidence(body.message)}
+    evidence["source_selection"] = plan_sources(body.message)
     route_info = None
     route_pair = _route_pair(body.message)
-    if route_pair is None and re.search(r"\b(traffic|alternative|fastest|shortest|route|eta|travel time)\b", body.message, re.IGNORECASE):
+    if route_pair is None and re.search(r"\b(traffic|alternative|fastest|shortest|route|eta|travel time|other|another|that|same|compare|instead|what about)\b", body.message, re.IGNORECASE):
         candidates = reversed(history)
         route_pair = next((pair for item in candidates if item.get("role") == "user" and (pair := _route_pair(item.get("content", "")))), None)
     if route_pair:

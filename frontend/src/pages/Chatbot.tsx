@@ -29,6 +29,14 @@ function fileAsBase64(file: File): Promise<string> {
   })
 }
 
+function imageMimeType(file: File): string | null {
+  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+  if (allowed.has(file.type)) return file.type
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  const byExtension: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' }
+  return byExtension[extension || ''] || null
+}
+
 export default function Chatbot() {
   const { currentId, current, refresh } = useDataset()
   const [configured, setConfigured] = useState<boolean | null>(null)
@@ -73,6 +81,12 @@ export default function Chatbot() {
   const send = async (text?: string) => {
     const question = (text ?? input).trim()
     if ((!question && !image && !document) || sending) return
+    const imageType = image ? imageMimeType(image) : undefined
+    if (image && !imageType) {
+      setError('Choose a JPEG, PNG, WebP, or GIF image.')
+      setErrorCode('image_type_required')
+      return
+    }
     setInput('')
     setError('')
     setErrorCode('')
@@ -86,10 +100,10 @@ export default function Chatbot() {
         message: question || 'Describe the traffic-relevant details visible in this image. Separate observations from uncertainty.',
         session_id: sessionId,
         image_base64: encoded,
-        image_mime_type: image?.type || undefined,
+        image_mime_type: imageType || undefined,
         document_base64: encodedDocument,
         document_filename: document?.name,
-        history: messages.slice(-8),
+        history: messages.slice(-8).map(({ role, content }) => ({ role, content })),
       })
       setSessionId(result.session_id)
       setMessages((items) => [...items, { role: 'assistant', content: result.answer, route: result.route_info }])
@@ -226,7 +240,7 @@ export default function Chatbot() {
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               {image && <div className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-900 px-3 py-2 text-xs text-slate-300"><span className="truncate">Image attached: {image.name}</span><button type="button" className="ml-3 text-slate-400 hover:text-white" onClick={() => setImage(null)}>Remove</button></div>}
               {document && <div className="flex items-center justify-between rounded-lg border border-navy-600 bg-navy-900 px-3 py-2 text-xs text-slate-300"><span className="truncate">Document attached: {document.name} · included in follow-ups</span><button type="button" className="ml-3 text-slate-400 hover:text-white" onClick={() => setDocument(null)}>Remove</button></div>}
-              <input id="chat-input" className="input" placeholder="Ask anything about TrafficSense or traffic…" value={input} onChange={(e) => setInput(e.target.value)} disabled={sending} />
+              <input id="chat-input" className="input" maxLength={4000} placeholder="Ask anything about TrafficSense or traffic…" value={input} onChange={(e) => setInput(e.target.value)} disabled={sending} />
             </div>
             <input ref={imageFileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => attachImage(e.target.files?.[0])} />
             <input ref={documentFileRef} type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => attachDocument(e.target.files?.[0])} />

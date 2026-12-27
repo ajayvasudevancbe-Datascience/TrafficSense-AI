@@ -10,6 +10,7 @@ TrafficSense AI uses FastAPI services for data processing and a React frontend t
 - Congestion labels use P50/P85 volume cutoffs learned from training rows. Traffic volume is excluded from classifier features. Road-risk features exclude the target labels and synthetic target score.
 - `risk_model_runs` stores model metadata, metrics, confusion matrices, source, sample counts, and artifact path. `risk_prediction_records` stores each selected-dataset prediction batch with separate observed volume/congestion fields.
 - `traffic_knowledge_service` loads traffic, road, vehicle, accident, weather, signal, and curated knowledge CSVs. The chatbot gets Python-computed summaries and matching records, selected dataset SQL evidence, saved model metrics, and optional verified route-provider output.
+- Chat answers are checked against numeric evidence; unsupported numerical claims trigger one correction pass and are replaced with an unavailable response if they still cannot be verified.
 - Reports preserve PDF, Excel, and CSV export and add a Traffic risk workbook section / PDF summary when predictions or model runs exist.
 
 ## Data provenance

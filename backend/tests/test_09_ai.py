@@ -54,13 +54,14 @@ def test_chat_rejects_numeric_claims_missing_from_evidence(client, sample_id, mo
     calls = []
     def fake_call(prompt: str, image=None) -> str:
         calls.append(prompt)
-        return "The verified sample has 5040 traffic rows." if len(calls) == 1 else "The evidence does not include that requested measurement."
+        return "The sample has 999999 traffic rows." if len(calls) == 1 else "The evidence does not include that requested measurement."
 
     monkeypatch.setattr(gemini_service, "_call_gemini", fake_call)
     monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
     response = client.post("/api/chat", json={"dataset_id": sample_id, "message": "What is the traffic row count?"})
     assert response.status_code == 200, response.text
-    assert len(calls) == 1
+    assert len(calls) == 2
+    assert "999999" not in response.json()["answer"]
 
 
 def test_numeric_answer_guard():
@@ -86,6 +87,48 @@ def test_chat_without_dataset_uses_client_history(client, monkeypatch):
     assert response.status_code == 200, response.text
     assert response.json()["session_id"] is None
     assert "A traffic analytics app." in captured["prompt"]
+
+
+def test_chat_history_with_route_card_metadata_does_not_return_422(client, monkeypatch):
+    from app.services import gemini_service
+
+    captured = {}
+    def fake_call(prompt: str, image=None) -> str:
+        captured["prompt"] = prompt
+        return "The route estimate is available in the prior answer."
+
+    monkeypatch.setattr(gemini_service, "_call_gemini", fake_call)
+    monkeypatch.setattr(gemini_service, "is_configured", lambda: True)
+    response = client.post("/api/chat", json={
+        "message": "Compare that route with another option.",
+        "history": [
+            {"role": "user", "content": "Find a route from A to B."},
+            {"role": "assistant", "content": "Route estimate returned.", "route": {"status": "ok", "routes": [{"distance_meters": 12000}]}},
+        ],
+    })
+    assert response.status_code == 200, response.text
+    assert "Route estimate returned." in captured["prompt"]
+    assert '"distance_meters"' not in captured["prompt"]
+
+
+def test_chat_source_router_covers_question_catalog():
+    from pathlib import Path
+    from app.services.chat_source_router import plan_sources
+
+    catalog = json.loads((Path(__file__).parent / "fixtures" / "chatbot_question_catalog.json").read_text(encoding="utf-8"))
+    assert len(catalog) >= 100
+    for item in catalog:
+        plan = plan_sources(item["question"])
+        assert item["expected_source"] in plan["requested_sources"], item["id"]
+
+
+def test_chat_source_router_marks_unavailable_live_and_legal_sources():
+    from app.services.chat_source_router import plan_sources
+
+    weather = plan_sources("Is it raining right now?")
+    assert any(item["source"] == "live_weather_provider" for item in weather["unavailable_sources"])
+    regulation = plan_sources("What is the current speed limit?")
+    assert any(item["source"] == "official_regulations" for item in regulation["unavailable_sources"])
 
 
 def test_chat_extracts_and_uses_uploaded_text_document(client, monkeypatch):
