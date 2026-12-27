@@ -16,6 +16,9 @@ class MappingUpdate(BaseModel):
     weather: list[str] | None = None
     road_condition: str | None = None
     accident_label: str | None = None
+    vehicle_type: str | None = None
+    speed: str | None = None
+    congestion_level: str | None = None
 
 
 class DatasetOut(BaseModel):

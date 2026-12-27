@@ -5,7 +5,7 @@ from __future__ import annotations
 def test_history_lists_datasets_and_artefacts(client, sample_id):
     hist = client.get("/api/history").json()["datasets"]
     entry = next(d for d in hist if d["id"] == sample_id)
-    for key in ("models", "predictions", "reports", "chats", "agent_runs"):
+    for key in ("models", "predictions", "reports", "chats", "agent_runs", "activities"):
         assert key in entry
     assert entry["source"] == "sample"
 

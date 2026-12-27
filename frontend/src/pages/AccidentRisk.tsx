@@ -42,6 +42,8 @@ export default function AccidentRisk() {
           </div>
           <p className="text-sm text-slate-200">{data.reason}</p>
           <p className="mt-2 text-sm text-slate-400">{data.detail}</p>
+          {data.label_column && <p className="mt-2 text-sm text-slate-300">Mapped label: <span className="font-mono">{data.label_column}</span></p>}
+          {data.class_distribution?.length > 0 && <div className="mt-2 text-xs text-slate-400">Actual label classes: {data.class_distribution.map((item: any) => `${item.class}: ${item.records}`).join(' · ')}</div>}
           <p className="mt-3 text-sm text-slate-300">{data.statement}</p>
           <div className="mt-4 rounded-lg border border-navy-600 bg-navy-900/60 p-3 text-sm text-slate-400">
             To enable this page, upload a dataset with an accident label column (for example <span className="font-mono text-xs">accident</span>, <span className="font-mono text-xs">crash</span> or{' '}
@@ -71,6 +73,12 @@ export default function AccidentRisk() {
         <KpiCard label="F1" value={fmt(m.f1, 3)} />
         <KpiCard label="ROC AUC" value={m.roc_auc === null ? '—' : fmt(m.roc_auc, 3)} hint={`Brier ${fmt(m.brier_score, 3)}`} />
       </div>
+
+      <Card className="mt-4">
+        <h2 className="mb-1 text-sm font-semibold text-slate-200">Label column and class distribution</h2>
+        <p className="mb-2 text-xs text-slate-400">Mapped target: <span className="font-mono text-slate-200">{data.label_column}</span> · {data.rows} labelled records.</p>
+        <div className="flex flex-wrap gap-2">{(data.class_distribution || []).map((item: any) => <Badge key={item.class} tone="muted">{item.class}: {fmt(item.records, 0)}</Badge>)}</div>
+      </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

@@ -8,6 +8,7 @@ from typing import Any
 
 from app.models import (
     AgentRun,
+    ActivityLog,
     ChatMessage,
     ChatSession,
     Dataset,
@@ -84,6 +85,10 @@ def history_overview(db) -> dict[str, Any]:
                 "reports": _reports(db, d.id),
                 "chats": _chats(db, d.id),
                 "agent_runs": _agent_runs(db, d.id)[:8],
+                "activities": [
+                    {"id": a.id, "kind": a.kind, "label": a.label, "detail": a.detail, "created_at": jsonable(a.created_at)}
+                    for a in db.query(ActivityLog).filter(ActivityLog.dataset_id == d.id).order_by(ActivityLog.id.desc()).limit(30).all()
+                ],
             }
         )
     return {"datasets": entries}
@@ -105,6 +110,7 @@ def delete_dataset(db, dataset_id: int) -> dict[str, Any]:
     db.query(ModelRun).filter(ModelRun.dataset_id == dataset_id).delete()
     db.query(ReportRecord).filter(ReportRecord.dataset_id == dataset_id).delete()
     db.query(AgentRun).filter(AgentRun.dataset_id == dataset_id).delete()
+    db.query(ActivityLog).filter(ActivityLog.dataset_id == dataset_id).delete()
     if row.source != "sample":
         _remove_file(row.stored_path)
     db.delete(row)

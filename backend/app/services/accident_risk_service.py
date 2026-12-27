@@ -50,12 +50,16 @@ def accident_risk_analysis(df: pd.DataFrame, mapping: dict[str, Any]) -> dict[st
         classes = sorted(set(y_raw.dropna().astype(float).unique()))
         if len(classes) < 2:
             return _unavailable("The accident label has only one class.", "A classifier needs at least two classes in the label column.")
+        if len(classes) > 10:
+            return _unavailable("The mapped accident label is not a categorical target.", "The mapped numeric label has more than 10 distinct values; choose a binary or categorical incident label instead.")
         y = (y_raw.astype(float) != classes[0]).astype(int)
     else:
         cats = y_raw.astype(str).str.strip()
         counts = cats.value_counts()
         if len(counts) < 2:
             return _unavailable("The accident label has only one class.", "A classifier needs at least two classes in the label column.")
+        if len(counts) > 10:
+            return _unavailable("The mapped accident label has too many categories.", "The label has more than 10 distinct categories; map a focused incident/accident label instead.")
         pos_label = str(counts.index[0])
         y = (cats == pos_label).astype(int) if len(counts) == 2 else (cats != str(counts.index[-1])).astype(int)
 

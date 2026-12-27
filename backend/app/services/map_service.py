@@ -42,6 +42,11 @@ def map_summary(df: pd.DataFrame, mapping: dict[str, Any], low_pct: float = 50.0
                             "mean_volume": round(mean_vol, 2),
                             "max_volume": round(float(g["traffic_volume"].max()), 2),
                             "congestion": band,
+                            "details": {
+                                col: g[col].dropna().iloc[-1]
+                                for col in ("speed", "vehicle_type", "weather", "road_condition")
+                                if col in g.columns and not g[col].dropna().empty
+                            },
                         }
                     )
             else:
@@ -55,6 +60,7 @@ def map_summary(df: pd.DataFrame, mapping: dict[str, Any], low_pct: float = 50.0
                             "mean_volume": round(float(row["traffic_volume"]), 2),
                             "max_volume": round(float(row["traffic_volume"]), 2),
                             "congestion": str(row["band"]),
+                            "details": {col: row[col] for col in ("speed", "vehicle_type", "weather", "road_condition") if col in frame.columns and pd.notna(row[col])},
                         }
                     )
             points.sort(key=lambda p: p["mean_volume"], reverse=True)

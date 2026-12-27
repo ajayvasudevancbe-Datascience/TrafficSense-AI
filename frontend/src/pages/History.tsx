@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
 import { useDataset } from '../lib/dataset'
 import { Badge, Card, ErrorBox, Loading, PageHeader } from '../components/ui'
@@ -27,7 +28,7 @@ export default function History() {
   }, [load])
 
   const removeDataset = async (id: number, name: string) => {
-    if (!window.confirm(`Delete dataset "${name}" and all its models, predictions, reports, chats and agent runs?`)) return
+    if (!window.confirm(`Delete dataset "${name}" and its models, predictions, reports, chats, agent runs, and activity history?`)) return
     try {
       await api.del(`/api/history/datasets/${id}`)
       setMsg('Dataset deleted.')
@@ -53,7 +54,7 @@ export default function History() {
 
   return (
     <div>
-      <PageHeader title="History" subtitle="Uploaded datasets, analysis artefacts (models, predictions, reports), chat sessions and agent runs are stored in SQLite. Delete anything you no longer need." />
+      <PageHeader title="History" subtitle="Actual dataset activity, models, forecasts, reports, chat sessions and agent runs are stored in SQLite. Delete anything you no longer need." />
       {error && (
         <div className="mb-3">
           <ErrorBox message={error} onRetry={load} />
@@ -172,6 +173,22 @@ export default function History() {
                   </ul>
                 )}
               </div>
+            </div>
+            <div className="mt-4 border-t border-navy-700 pt-3">
+              <h3 className="label mb-2">Recent activity ({d.activities?.length || 0})</h3>
+              {d.activities?.length ? (
+                <ul className="space-y-1 text-xs">
+                  {d.activities.map((activity: any) => (
+                    <li key={activity.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-slate-300">
+                      <span>
+                        {activity.kind === 'analysis' || activity.kind === 'dataset_upload' ? <Link className="text-sky-300 underline" to="/data">{activity.label}</Link> : activity.kind === 'model_training' || activity.kind === 'prediction' ? <Link className="text-sky-300 underline" to="/prediction">{activity.label}</Link> : activity.kind === 'accident_risk' ? <Link className="text-sky-300 underline" to="/accident-risk">{activity.label}</Link> : activity.label}
+                        {activity.detail ? ` · ${activity.detail}` : ''}
+                      </span>
+                      <span className="whitespace-nowrap text-slate-500">{String(activity.created_at || '').slice(0, 16).replace('T', ' ')} UTC</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-xs text-slate-500">No activity recorded yet.</p>}
             </div>
           </Card>
         ))}

@@ -11,6 +11,9 @@ const MAP_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: 'location', label: 'Location column', hint: 'used for location analysis and the map table' },
   { key: 'latitude', label: 'Latitude column', hint: 'needed to draw map points' },
   { key: 'longitude', label: 'Longitude column', hint: 'needed to draw map points' },
+  { key: 'vehicle_type', label: 'Vehicle type column', hint: 'describes the vehicle category when available' },
+  { key: 'speed', label: 'Speed column', hint: 'numeric vehicle speed when available' },
+  { key: 'congestion_level', label: 'Congestion level column', hint: 'an existing category from the source data' },
   { key: 'accident_label', label: 'Accident label column', hint: 'only if the dataset has real crash labels' },
 ]
 
@@ -44,6 +47,9 @@ export default function DataAnalysis() {
           location: d.dataset.mapping.location ?? null,
           latitude: d.dataset.mapping.latitude ?? null,
           longitude: d.dataset.mapping.longitude ?? null,
+          vehicle_type: d.dataset.mapping.vehicle_type ?? null,
+          speed: d.dataset.mapping.speed ?? null,
+          congestion_level: d.dataset.mapping.congestion_level ?? null,
           accident_label: d.dataset.mapping.accident_label ?? null,
         })
       })

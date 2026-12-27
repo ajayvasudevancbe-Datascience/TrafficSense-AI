@@ -21,7 +21,7 @@ Error shape: `{"detail": {"code": "...", "message": "..."}}`.
 | Method | Path | Returns |
 |--------|------|---------|
 | GET | `/api/eda/{id}` | rows, columns, describe, missing, duplicates, outliers (IQR), correlations (matrix + top pairs), categorical summaries, target stats, time profiles |
-| GET | `/api/dashboard` · `/api/dashboard/{id}` | dataset info, KPI summary, congestion distribution, trend, best models, latest prediction, recent history, flags (`map_available`, `accident_label_available`) |
+| GET | `/api/dashboard` · `/api/dashboard/{id}?period=daily\|weekly\|monthly` | dataset info, KPI summary, selected-period trend, congestion distribution, latest four-model comparison + baseline, latest forecast with selected model/congestion band, recent activity, column availability |
 | GET | `/api/congestion/{id}` | thresholds, distribution, latest band, by_location, by_hour, by_day, by_month, note |
 | GET | `/api/accident-risk/{id}` | `status: available` + metrics/confusion matrix/risk categories, or `status: unavailable` + reason |
 | GET | `/api/map/{id}` | `status: ok` + points, or `no_coordinates` / `no_location` + locations table + reason |
@@ -68,7 +68,7 @@ Report contents: dataset summary, EDA findings and charts, congestion analysis, 
 
 | Method | Path | Returns |
 |--------|------|---------|
-| GET | `/api/history` | datasets with nested models, predictions, reports, chats, agent_runs |
+| GET | `/api/history` | datasets with nested models, predictions, reports, chats, agent_runs, and timestamped activities |
 | DELETE | `/api/history/datasets/{dataset_id}` | deletes the dataset and everything that belongs to it |
 | DELETE | `/api/history/items/{kind}/{item_id}` | `kind` ∈ `report`, `prediction`, `chat`, `agent_run`, `model` |
 

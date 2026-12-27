@@ -108,6 +108,7 @@ export default function TrafficMap() {
                     <div>Max volume: {fmt(p.max_volume)}</div>
                     <div>Records: {fmt(p.records, 0)}</div>
                     <div>Congestion: {p.congestion}</div>
+                    {Object.entries(p.details || {}).map(([key, value]) => <div key={key}>{key.replace(/_/g, ' ')}: {String(value)}</div>)}
                   </div>
                 </Popup>
                 <LTooltip>{p.location}</LTooltip>

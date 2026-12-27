@@ -51,6 +51,17 @@ def build_evidence(db, dataset_row, df, mapping: dict[str, Any]) -> dict[str, An
             "columns": list(map(str, df.columns)),
         }
     }
+    evidence["column_availability"] = {
+        "mapping": mapping,
+        "timestamp_available": "timestamp" in df.columns and pd.api.types.is_datetime64_any_dtype(df["timestamp"]),
+        "latitude_available": "latitude" in df.columns,
+        "longitude_available": "longitude" in df.columns,
+        "map_available": "latitude" in df.columns and "longitude" in df.columns,
+        "accident_label_column": mapping.get("accident_label"),
+        "vehicle_type_column": mapping.get("vehicle_type"),
+        "speed_column": mapping.get("speed"),
+        "congestion_level_column": mapping.get("congestion_level"),
+    }
     target = "traffic_volume" if "traffic_volume" in df.columns else None
     if target:
         s = pd.to_numeric(df[target], errors="coerce").dropna()
@@ -83,6 +94,7 @@ def build_evidence(db, dataset_row, df, mapping: dict[str, Any]) -> dict[str, An
             if len(by_day):
                 evidence["daily"] = {
                     "days": int(len(by_day)),
+                    "average_daily_mean_volume": round(float(by_day.mean()), 2),
                     "highest_mean_day": {"date": str(by_day.idxmax()), "mean_volume": round(float(by_day.max()), 2)},
                     "lowest_mean_day": {"date": str(by_day.idxmin()), "mean_volume": round(float(by_day.min()), 2)},
                 }
@@ -103,7 +115,19 @@ def build_evidence(db, dataset_row, df, mapping: dict[str, Any]) -> dict[str, An
     except Exception:  # noqa: BLE001
         evidence["congestion"] = None
     try:
-        evidence["accident_risk"] = accident_risk_analysis(df, mapping).get("status")
+        risk = accident_risk_analysis(df, mapping)
+        label = risk.get("label_column") or mapping.get("accident_label")
+        class_distribution = {}
+        if label and label in df.columns:
+            class_distribution = {str(k): int(v) for k, v in df[label].dropna().value_counts().items()}
+        evidence["accident_risk"] = {
+            "status": risk.get("status"),
+            "label_column": label,
+            "class_distribution": class_distribution,
+            "reason": risk.get("reason"),
+            "detail": risk.get("detail"),
+            "metrics": risk.get("metrics"),
+        }
     except Exception:  # noqa: BLE001
         evidence["accident_risk"] = None
     runs = db.query(ModelRun).filter(ModelRun.dataset_id == dataset_row.id).order_by(ModelRun.id.desc()).limit(40).all()

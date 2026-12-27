@@ -12,6 +12,7 @@ from app.models import Dataset
 from app.schemas import MappingUpdate
 from app.services import dataset_service as ds
 from app.services import history_service
+from app.services.activity_service import record_activity
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
@@ -29,6 +30,8 @@ async def upload_dataset(file: UploadFile = File(...), db: Session = Depends(get
         row = ds.ingest_upload(db, file.filename or "upload.csv", content)
     except ds.DatasetError as exc:
         raise HTTPException(status_code=400, detail={"code": "invalid_dataset", "message": str(exc)}) from exc
+    record_activity(db, row.id, "dataset_upload", "Dataset uploaded", row.name)
+    db.commit()
     return {"dataset": ds.dataset_to_dict(row)}
 
 
@@ -38,6 +41,8 @@ def load_sample(db: Session = Depends(get_db)):
         row = ds.ingest_sample(db)
     except ds.DatasetError as exc:
         raise HTTPException(status_code=400, detail={"code": "sample_missing", "message": str(exc)}) from exc
+    record_activity(db, row.id, "dataset_upload", "Sample dataset loaded", row.name)
+    db.commit()
     return {"dataset": ds.dataset_to_dict(row)}
 
 

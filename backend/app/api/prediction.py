@@ -15,6 +15,7 @@ from app.models import ModelRun, PredictionRun
 from app.schemas import ForecastRequest, TrainRequest
 from app.services import prediction_service as ps
 from app.utils.jsonable import jsonable
+from app.services.activity_service import record_activity
 
 router = APIRouter(prefix="/api/predict", tags=["prediction"])
 
@@ -65,6 +66,8 @@ def train(body: TrainRequest, db: Session = Depends(get_db)):
     db.commit()
     for run in runs:
         db.refresh(run)
+    record_activity(db, row.id, "model_training", "Traffic model trained", f"{body.horizon} · {result['best_model']}")
+    db.commit()
     best_run = next((r for r in runs if r.is_best), runs[0] if runs else None)
     return {
         **result,
@@ -111,6 +114,7 @@ def forecast(body: ForecastRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail={"code": "artifact_missing", "message": "The saved model file is missing. Train the model again."}) from exc
     pred = PredictionRun(dataset_id=run.dataset_id, model_run_id=run.id, horizon=run.horizon, periods=body.periods, result_json=json.dumps(points))
     db.add(pred)
+    record_activity(db, run.dataset_id, "prediction", "Traffic forecast generated", f"{body.periods} {run.horizon} points · {run.model_name}")
     db.commit()
     db.refresh(pred)
     return {"prediction_id": pred.id, "model_run_id": run.id, "horizon": run.horizon, "periods": body.periods, "points": points}

@@ -21,6 +21,9 @@ ROLE_LON = ("longitude", "lng", "lon")
 ROLE_ROAD = ("road_condition", "roadcondition", "road_condition_desc", "surface", "pavement", "condition")
 ROLE_ACCIDENT = ("accident", "crash", "incident", "collision", "accident_label", "crash_label")
 ROLE_WEATHER = ("weather", "temp", "temperature", "rain", "snow", "clouds", "humidity", "wind", "visibility")
+ROLE_VEHICLE = ("vehicle_type", "vehicle_class", "vehicle_category", "vehicle_kind", "vehicle")
+ROLE_SPEED = ("speed", "velocity", "avg_speed", "average_speed")
+ROLE_CONGESTION = ("congestion_level", "congestion_status", "traffic_level", "congestion")
 
 CANONICAL = {
     "timestamp": "timestamp",
@@ -30,6 +33,9 @@ CANONICAL = {
     "longitude": "longitude",
     "road_condition": "road_condition",
     "accident_label": "accident_label",
+    "vehicle_type": "vehicle_type",
+    "speed": "speed",
+    "congestion_level": "congestion_level",
 }
 
 MAX_PREVIEW = 15
@@ -114,6 +120,9 @@ def detect_roles(df: pd.DataFrame) -> dict[str, Any]:
     location = first(categorical, ROLE_LOCATION) or first(numeric, ROLE_LOCATION)
     road_condition = first(categorical, ROLE_ROAD)
     accident_label = first(categorical, ROLE_ACCIDENT) or first(numeric, ROLE_ACCIDENT)
+    vehicle_type = first(categorical, ROLE_VEHICLE)
+    speed = first(numeric, ROLE_SPEED)
+    congestion_level = first(categorical, ROLE_CONGESTION) or first(numeric, ROLE_CONGESTION)
     weather = [c for c in (numeric + categorical) if _match(c, ROLE_WEATHER) and c not in used]
     return {
         "numeric": numeric,
@@ -128,6 +137,9 @@ def detect_roles(df: pd.DataFrame) -> dict[str, Any]:
             "weather": weather,
             "road_condition": road_condition,
             "accident_label": accident_label,
+            "vehicle_type": vehicle_type,
+            "speed": speed,
+            "congestion_level": congestion_level,
         },
     }
 

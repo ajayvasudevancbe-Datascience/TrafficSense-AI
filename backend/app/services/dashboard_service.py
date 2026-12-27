@@ -7,6 +7,7 @@ from typing import Any
 import pandas as pd
 
 from app.models import (
+    ActivityLog,
     AgentRun,
     ChatSession,
     Dataset,
@@ -15,11 +16,12 @@ from app.models import (
     ReportRecord,
 )
 from app.services.congestion_service import classify_volume, compute_thresholds
+from app.services.map_service import map_summary
 from app.services.settings_service import get_thresholds
 from app.utils.jsonable import jsonable
 
 
-def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any]) -> dict[str, Any]:
+def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any], period: str = "daily") -> dict[str, Any]:
     out: dict[str, Any] = {
         "dataset": {
             "id": dataset.id,
@@ -59,15 +61,28 @@ def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any]) -> dict
     out["summary"] = jsonable(summary)
 
     trend: list[dict[str, Any]] = []
-    if "timestamp" in df.columns and pd.api.types.is_datetime64_any_dtype(df["timestamp"]) and len(volume):
+    timestamp_available = "timestamp" in df.columns and pd.api.types.is_datetime64_any_dtype(df["timestamp"])
+    trend_message = None
+    if timestamp_available and len(volume):
         v = df[["timestamp", "traffic_volume"]].dropna().copy()
         v["traffic_volume"] = pd.to_numeric(v["traffic_volume"], errors="coerce")
         v = v.dropna().sort_values("timestamp")
         if len(v):
-            daily = v.groupby(v["timestamp"].dt.date)["traffic_volume"].mean()
-            trend = [{"date": str(d), "mean_volume": round(float(x), 2)} for d, x in daily.items()][-60:]
+            frequency = {"daily": "D", "weekly": "W-MON", "monthly": "MS"}.get(period, "D")
+            grouped = v.set_index("timestamp")["traffic_volume"].resample(frequency).agg(["mean", "count"]).dropna(subset=["mean"])
+            trend = [
+                {"date": ts.date().isoformat(), "mean_volume": round(float(row["mean"]), 2), "records": int(row["count"])}
+                for ts, row in grouped.iterrows()
+            ][-60:]
             out["time_range"] = {"start": jsonable(v["timestamp"].min()), "end": jsonable(v["timestamp"].max())}
+    elif not timestamp_available:
+        trend_message = "No timestamp column is available in this dataset. Upload a dataset containing a valid date/time column to analyze traffic trends over time."
+    elif not trend:
+        trend_message = "No rows contain both a valid date/time value and a numeric traffic volume, so a time trend cannot be calculated."
     out["trend"] = trend
+    out["trend_period"] = period
+    out["trend_available"] = bool(trend)
+    out["trend_message"] = trend_message
 
     best_models = []
     runs = db.query(ModelRun).filter(ModelRun.dataset_id == dataset.id, ModelRun.is_best == True).order_by(ModelRun.id.desc()).all()  # noqa: E712
@@ -81,22 +96,94 @@ def dashboard_summary(db, dataset: Dataset, df, mapping: dict[str, Any]) -> dict
         )
     out["models"] = best_models
 
+    latest_model = (
+        db.query(ModelRun)
+        .filter(ModelRun.dataset_id == dataset.id, ModelRun.is_baseline == False)  # noqa: E712
+        .order_by(ModelRun.id.desc())
+        .first()
+    )
+    if latest_model:
+        baseline_run = (
+            db.query(ModelRun)
+            .filter(ModelRun.dataset_id == dataset.id, ModelRun.horizon == latest_model.horizon, ModelRun.is_baseline == True, ModelRun.id < latest_model.id)  # noqa: E712
+            .order_by(ModelRun.id.desc())
+            .first()
+        )
+        batch_query = db.query(ModelRun).filter(ModelRun.dataset_id == dataset.id, ModelRun.horizon == latest_model.horizon, ModelRun.id <= latest_model.id)
+        if baseline_run:
+            batch_query = batch_query.filter(ModelRun.id >= baseline_run.id)
+        batch = batch_query.order_by(ModelRun.id.asc()).all()[-5:]
+        out["latest_model"] = {
+            "dataset_name": dataset.name,
+            "horizon": latest_model.horizon,
+            "model_name": latest_model.model_name,
+            "created_at": jsonable(latest_model.created_at),
+            "metrics": json.loads(latest_model.metrics_json or "{}"),
+            "comparison": [
+                {"model_name": run.model_name, "is_baseline": run.is_baseline, "is_best": run.is_best, "metrics": json.loads(run.metrics_json or "{}")}
+                for run in batch
+            ],
+        }
+    else:
+        out["latest_model"] = None
+
     pred = db.query(PredictionRun).filter(PredictionRun.dataset_id == dataset.id).order_by(PredictionRun.id.desc()).first()
     if pred:
         pts = json.loads(pred.result_json or "[]")
-        out["prediction"] = {"id": pred.id, "horizon": pred.horizon, "periods": pred.periods, "first": pts[:6], "created_at": jsonable(pred.created_at)}
+        model = db.get(ModelRun, pred.model_run_id)
+        low_pct, high_pct = get_thresholds(db)
+        thresholds = compute_thresholds(volume, low_pct, high_pct) if len(volume) else None
+        forecast_points = []
+        for point in pts[:6]:
+            item = dict(point)
+            if thresholds is not None and item.get("predicted_volume") is not None:
+                item["congestion"] = str(classify_volume(pd.Series([item["predicted_volume"]]), thresholds).iloc[0])
+            forecast_points.append(item)
+        out["prediction"] = {
+            "id": pred.id,
+            "horizon": pred.horizon,
+            "periods": pred.periods,
+            "first": forecast_points,
+            "created_at": jsonable(pred.created_at),
+            "model_name": model.model_name if model else None,
+            "model_run_id": pred.model_run_id,
+        }
     else:
         out["prediction"] = None
 
     recent = []
+    for event in db.query(ActivityLog).filter(ActivityLog.dataset_id == dataset.id).order_by(ActivityLog.id.desc()).limit(12).all():
+        recent.append({"kind": event.kind, "label": event.label, "detail": event.detail, "created_at": jsonable(event.created_at)})
     for r in db.query(ReportRecord).filter(ReportRecord.dataset_id == dataset.id).order_by(ReportRecord.id.desc()).limit(3).all():
-        recent.append({"kind": r.kind, "label": f"{r.kind.upper()} report", "filename": r.filename, "created_at": jsonable(r.created_at)})
+        if not any(item.get("kind") == "report" and item.get("detail") == r.filename for item in recent):
+            recent.append({"kind": "report", "label": f"{r.kind.upper()} report generated", "detail": r.filename, "created_at": jsonable(r.created_at)})
     for a in db.query(AgentRun).filter(AgentRun.dataset_id == dataset.id).order_by(AgentRun.id.desc()).limit(2).all():
         recent.append({"kind": "agent", "label": "AI agent run", "detail": a.request[:80], "created_at": jsonable(a.created_at)})
     for c in db.query(ChatSession).filter(ChatSession.dataset_id == dataset.id).order_by(ChatSession.id.desc()).limit(2).all():
         recent.append({"kind": "chat", "label": "Chat session", "detail": c.title, "created_at": jsonable(c.created_at)})
     recent.sort(key=lambda r: r.get("created_at") or "", reverse=True)
     out["recent_history"] = recent[:6]
-    out["map_available"] = bool("latitude" in df.columns and "longitude" in df.columns)
+    low_pct, high_pct = get_thresholds(db)
+    map_data = map_summary(df, mapping, low_pct, high_pct)
+    out["map_available"] = map_data.get("status") == "ok"
+    out["map_message"] = (
+        "This dataset does not contain latitude and longitude columns, so a traffic map cannot be generated. Upload location-based traffic data to use this feature."
+        if not ("latitude" in df.columns and "longitude" in df.columns)
+        else map_data.get("reason")
+    )
+    out["map_point_count"] = len(map_data.get("points") or [])
     out["accident_label_available"] = bool(mapping.get("accident_label"))
+    out["column_intelligence"] = {
+        "mapping": mapping,
+        "timestamp_available": timestamp_available,
+        "traffic_volume_available": "traffic_volume" in df.columns and bool(len(volume)),
+        "vehicle_type": mapping.get("vehicle_type"),
+        "speed": mapping.get("speed"),
+        "congestion_level": mapping.get("congestion_level"),
+        "accident_label": mapping.get("accident_label"),
+        "latitude": mapping.get("latitude"),
+        "longitude": mapping.get("longitude"),
+        "weather": mapping.get("weather", []),
+        "road_or_location": mapping.get("location"),
+    }
     return jsonable(out)
