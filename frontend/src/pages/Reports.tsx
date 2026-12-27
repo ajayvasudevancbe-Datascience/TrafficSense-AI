@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
 import { useDataset } from '../lib/dataset'
 import { Badge, Card, EmptyState, ErrorBox, PageHeader } from '../components/ui'
 
 const KINDS: { kind: 'pdf' | 'xlsx' | 'csv'; label: string; blurb: string }[] = [
-  { kind: 'pdf', label: 'PDF report', blurb: 'Formatted report with charts, EDA, model comparison, congestion and AI explanation' },
-  { kind: 'xlsx', label: 'Excel report', blurb: 'Workbook with Summary, EDA, Missing & Outliers, Correlations, Congestion, Model comparison, Predictions, Accident risk sheets' },
-  { kind: 'csv', label: 'CSV export', blurb: 'The dataset rows with a computed congestion band column' },
+  { kind: 'pdf', label: 'PDF report', blurb: 'Formatted summary with charts, data findings, model results and congestion analysis' },
+  { kind: 'xlsx', label: 'Excel report', blurb: 'Download summary, data quality, correlations, congestion and prediction sheets' },
+  { kind: 'csv', label: 'CSV export', blurb: 'Dataset rows with a computed congestion band column' },
 ]
 
 export default function Reports() {
@@ -48,7 +49,7 @@ export default function Reports() {
     }
   }
 
-  if (!currentId) return <EmptyState title="No dataset loaded yet">Upload a dataset on the Traffic Data Analysis page first.</EmptyState>
+  if (!currentId) return <EmptyState title="No dataset loaded yet">Load a dataset from the selector above, or open the <Link className="text-sky-300 underline" to="/data">dataset upload page</Link>.</EmptyState>
 
   return (
     <div>

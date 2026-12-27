@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorText } from '../lib/api'
+import { Link } from 'react-router-dom'
 import { useDataset } from '../lib/dataset'
 import { Badge, Card, EmptyState, PageHeader } from '../components/ui'
 
@@ -12,6 +13,8 @@ const SUGGESTIONS = [
   'Explain the ML model results.',
   'Summarise the uploaded dataset.',
   'Identify unusual traffic patterns.',
+  'What traffic details should I look for in an uploaded road image?',
+  'What can a traffic camera help measure, and what data is missing here?',
 ]
 
 type Msg = { role: 'user' | 'assistant'; content: string }
@@ -98,7 +101,7 @@ export default function Chatbot() {
     }
   }
 
-  if (!currentId) return <EmptyState title="No dataset loaded yet">Upload a dataset on the Traffic Data Analysis page first.</EmptyState>
+  if (!currentId) return <EmptyState title="No dataset loaded yet">Load a dataset from the selector above, or open the <Link className="text-sky-300 underline" to="/data">dataset upload page</Link>.</EmptyState>
 
   return (
     <div>
@@ -123,7 +126,7 @@ export default function Chatbot() {
           <div className="mb-3 flex min-h-[320px] flex-col gap-3 overflow-y-auto">
             {messages.length === 0 && (
               <div className="text-sm text-slate-400">
-                No messages yet. Ask something below, or tap a suggestion.
+                No messages yet. Ask something below, or tap a suggestion. Image and camera prompts discuss traffic analysis needs; image upload and live camera inspection are not available in this chat yet.
                 <div className="mt-3 flex flex-wrap gap-2">
                   {SUGGESTIONS.map((s) => (
                     <button key={s} className="rounded-lg border border-navy-600 bg-navy-900 px-2.5 py-1.5 text-xs text-slate-300 hover:border-sky-400" onClick={() => setInput(s)}>

@@ -3,16 +3,8 @@ import { useDataset } from '../lib/dataset'
 
 const nav = [
   { to: '/', label: 'Dashboard', end: true, icon: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z' },
-  { to: '/data', label: 'Traffic Data Analysis', icon: 'M4 6h16M4 12h16M4 18h16' },
-  { to: '/prediction', label: 'Traffic Prediction', icon: 'M3 17l6-6 4 4 8-8' },
-  { to: '/congestion', label: 'Congestion Detection', icon: 'M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8l3 3M19 5l-3 3M8 16l-3 3' },
-  { to: '/accident-risk', label: 'Accident Risk Analysis', icon: 'M12 3l9 16H3L12 3zm0 6v5m0 2.5v.5' },
-  { to: '/map', label: 'Traffic Map', icon: 'M9 3l6 2 6-2v16l-6 2-6-2-6 2V5l6-2zm0 2v14m6-12v14' },
   { to: '/chatbot', label: 'AI Chatbot', icon: 'M4 5h16v10H8l-4 4V5zm4 4h8m-8 3h5' },
-  { to: '/agent', label: 'AI Agent', icon: 'M9 3v3m6-3v3M6 6h12v9H6V6zm3 14v-3m6 3v-3M9 10h.01M15 10h.01' },
   { to: '/reports', label: 'Reports', icon: 'M7 3h7l5 5v13H7V3zm7 0v5h5M10 13h6m-6 4h6' },
-  { to: '/history', label: 'History', icon: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4M12 8v4l3 2' },
-  { to: '/settings', label: 'Settings', icon: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm8 3l2-1-2-4-2.2.6a7 7 0 0 0-1.6-1l-.2-2.3h-4L11.8 6a7 7 0 0 0-1.6 1L8 6.4 6 10.4l2 1v1.2l-2 1 2 4 2.2-.6a7 7 0 0 0 1.6 1l.2 2.3h4l.2-2.3a7 7 0 0 0 1.6-1l2.2.6 2-4-2-1v-1.2z' },
 ]
 
 function Icon({ d }: { d: string }) {
