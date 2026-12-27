@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import GeocodedTrafficMap from '../components/GeocodedTrafficMap'
 import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip as LTooltip } from 'react-leaflet'
@@ -9,11 +9,33 @@ import { Badge, Card, EmptyState, ErrorBox, Loading, PageHeader, Table } from '.
 const COLORS: Record<string, string> = { Low: '#34d399', Medium: '#f3b33d', High: '#f87171' }
 
 export default function TrafficMap() {
-  const { currentId, current, datasets, setCurrentId } = useDataset()
+  const { currentId, current, datasets, setCurrentId, refresh } = useDataset()
   const [data, setData] = useState<any>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [locationFilter, setLocationFilter] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
+  const [lastUpload, setLastUpload] = useState<{ id: number; name: string } | null>(null)
+  const uploadRef = useRef<HTMLInputElement | null>(null)
+  const resultsRef = useRef<HTMLDivElement | null>(null)
+
+  const uploadDataset = async (file?: File) => {
+    if (!file || uploading) return
+    setUploading(true)
+    setUploadError('')
+    try {
+      const result = await api.upload('/api/datasets/upload', file)
+      await refresh()
+      setLastUpload({ id: result.dataset.id, name: result.dataset.name })
+      setCurrentId(result.dataset.id)
+    } catch (e) {
+      setUploadError(errorText(e))
+    } finally {
+      setUploading(false)
+      if (uploadRef.current) uploadRef.current.value = ''
+    }
+  }
 
   const load = useCallback(() => {
     if (!currentId) return
@@ -32,6 +54,18 @@ export default function TrafficMap() {
   }, [load])
 
   const points = useMemo(() => (data?.points || []).filter((p: any) => !locationFilter || p.location === locationFilter), [data, locationFilter])
+  const uploadPanel = <Card className="mb-4 border-sky-400/20">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><h2 className="text-sm font-semibold text-slate-100">Upload traffic dataset</h2><p className="mt-1 text-xs text-slate-400">CSV, Excel, or JSON · include latitude and longitude for a measured map.</p></div>
+      <input ref={uploadRef} type="file" accept=".csv,.xlsx,.xls,.json" className="hidden" onChange={(event) => void uploadDataset(event.target.files?.[0])} />
+      <button className="btn-primary" onClick={() => uploadRef.current?.click()} disabled={uploading}>{uploading ? 'Uploading dataset…' : 'Upload dataset'}</button>
+    </div>
+    {uploadError && <p className="mt-2 text-sm text-red-300">Upload failed: {uploadError}</p>}
+    {lastUpload?.id === currentId && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 px-3 py-2">
+      <p className="text-xs text-emerald-200">{lastUpload.name} uploaded. The map has refreshed for this dataset.</p>
+      <button className="btn-ghost" onClick={() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Show changes</button>
+    </div>}
+  </Card>
 
   if (!currentId) return <EmptyState title="No dataset loaded yet">Upload a dataset on the Traffic Data Analysis page first.</EmptyState>
   if (loading && !data) return <Loading text="Building the map…" />
@@ -42,6 +76,8 @@ export default function TrafficMap() {
     return (
       <div>
         <PageHeader title="Traffic map" subtitle="Location-wise traffic on OpenStreetMap. Points come only from coordinates that exist in the dataset — no geographical observation is invented." />
+        {uploadPanel}
+        <div ref={resultsRef}>
         <Card className="border-signal-400/40">
           <Badge tone="Medium">{data.status === 'no_coordinates' ? 'No coordinates' : 'Nothing to map'}</Badge>
           <p className="mt-2 text-sm text-slate-200">{data.reason}</p>
@@ -71,6 +107,7 @@ export default function TrafficMap() {
             </div>
           )}
         </Card>
+        </div>
       </div>
     )
   }
@@ -101,6 +138,8 @@ export default function TrafficMap() {
         }
       />
 
+      {uploadPanel}
+      <div ref={resultsRef}>
       <Card className="mb-4">
         <div className="h-[420px] overflow-hidden rounded-lg">
           <MapContainer center={center} zoom={12} scrollWheelZoom style={{ height: '100%', width: '100%' }}>
@@ -146,6 +185,7 @@ export default function TrafficMap() {
         </Table>
         <p className="mt-2 text-xs text-slate-500">Tile attribution: © OpenStreetMap contributors. Thresholds: Low ≤ {fmt(data.thresholds?.low)}, High above {fmt(data.thresholds?.high)}.</p>
       </Card>
+      </div>
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { useDataset } from '../lib/dataset'
 
 const nav = [
   { to: '/', label: 'Dashboard', end: true, icon: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z' },
+  { to: '/data', label: 'Traffic Data Analysis', icon: 'M12 3v12m0 0-4-4m4 4 4-4M4 17v4h16v-4' },
   { to: '/chatbot', label: 'AI Chatbot', icon: 'M4 5h16v10H8l-4 4V5zm4 4h8m-8 3h5' },
   { to: '/reports', label: 'Reports', icon: 'M7 3h7l5 5v13H7V3zm7 0v5h5M10 13h6m-6 4h6' },
 ]
